@@ -12,7 +12,7 @@ import { computeAssetPnl } from '@/features/reports/utils/asset-pnl';
 import { computeYtdUnrealizedSummary } from '@/features/reports/utils/ytd-unrealized';
 import { buildYearCashflowByMonth } from '@/features/dashboard/utils/year-cashflow';
 import { portfolioTotalTomanAtDate } from '@/features/dashboard/utils/portfolio-history';
-import { buildAssetSnapshots, calculateAssetGoalProgress, calculateGroupGoalProgress } from '@/features/goals/utils/goal-progress';
+import { buildAssetSnapshots, calculateAssetGoalProgress } from '@/features/goals/utils/goal-progress';
 import { buildCapStatuses } from '@/features/categories/utils/category-spending-caps';
 import { rollupCategories } from '@/features/reports/utils/category-rollup';
 import {
@@ -84,7 +84,7 @@ describe('golden: money logic', () => {
     const snaps = buildAssetSnapshots(assets, transactions, 'TOMAN', USD_RATE);
     await snap('goals', goals.map((g) => ({
       id: g.id,
-      progress: g.scope === 'asset_group' ? calculateGroupGoalProgress(g, snaps) : calculateAssetGoalProgress(g, snaps),
+      progress: calculateAssetGoalProgress(g, snaps),
     })));
   });
 

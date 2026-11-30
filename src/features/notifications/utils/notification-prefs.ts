@@ -14,6 +14,8 @@ export type NotifKey =
   | 'expense_alert'
   | 'cap_alert'
   | 'sell_target'
+  | 'backup'
+  | 'monthly_review'
   | 'report';
 
 export type NotifChannels = Partial<Record<NotifKey, Partial<Record<NotifChannel, boolean>>>>;
@@ -31,6 +33,10 @@ export const NOTIF_DEFAULTS: Record<NotifKey, Record<NotifChannel, boolean>> = {
   cap_alert: { telegram: true, push: true },
   /** An asset reached a dollar sell target or stop loss. */
   sell_target: { telegram: true, push: true },
+  /** Weekly full backup file (Telegram only: it is a file). */
+  backup: { telegram: true, push: false },
+  /** 1st of each Jalali month: last month in dollars. */
+  monthly_review: { telegram: true, push: true },
   /** Daily / weekly summary (Telegram only: long text). */
   report: { telegram: false, push: false },
 };

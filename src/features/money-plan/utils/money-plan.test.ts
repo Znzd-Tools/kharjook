@@ -64,19 +64,19 @@ describe('portfolio plan', () => {
 
   const goals = [
     { scope: 'asset', asset_id: 'usd', category_id: null, target_kind: 'allocation_percent', target_percent: 50 },
-    { scope: 'asset_group', asset_id: null, category_id: 'metal', target_kind: 'allocation_percent', target_percent: 50 },
+    { id: 's-metal', scope: 'basket', name: 'فلزات', asset_ids: ['gold', 'coin'], asset_id: null, target_kind: 'allocation_percent', target_percent: 50 },
   ] as never[];
 
   it('new cash goes to what is under target, in units of its asset', () => {
-    const p = buildRebalance({ rows, goals, categories: [{ id: 'metal', name: 'فلزات' }] as never[], newCashToman: 200, allowSell: false });
-    // total 1200 → targets 600/600: usd needs 200, gold group needs 0
+    const p = buildRebalance({ rows, goals, newCashToman: 200, allowSell: false });
+    // total 1200 → targets 600/600: usd needs 200, the metals set needs 0
     expect(p.actions).toEqual([expect.objectContaining({ label: 'usd', kind: 'buy', toman: 200, units: 200 })]);
     expect(p.leftoverToman).toBe(0);
   });
 
   it('with selling: sells the overweight part and buys the underweight', () => {
-    const p = buildRebalance({ rows, goals, categories: [] as never[], newCashToman: 0, allowSell: true });
-    expect(p.actions.find((a) => a.kind === 'sell')).toMatchObject({ key: 'g:metal', toman: 100, via: 'gold' });
+    const p = buildRebalance({ rows, goals, newCashToman: 0, allowSell: true });
+    expect(p.actions.find((a) => a.kind === 'sell')).toMatchObject({ key: 'g:set:s-metal', toman: 100, via: 'gold' });
     expect(p.actions.find((a) => a.kind === 'buy')).toMatchObject({ key: 'a:usd', toman: 100 });
   });
 
@@ -84,7 +84,7 @@ describe('portfolio plan', () => {
     const setGoals = [
       { id: 's1', scope: 'basket', name: 'همه', asset_ids: ['gold', 'usd'], asset_id: null, category_id: null, target_kind: 'allocation_percent', target_percent: 100 },
     ] as never[];
-    const p = buildRebalance({ rows, goals: setGoals, categories: [] as never[], newCashToman: 100, allowSell: false });
+    const p = buildRebalance({ rows, goals: setGoals, newCashToman: 100, allowSell: false });
     // set target = 100% of 1100 = 1100, has 1000 → buy 100 via its biggest asset (gold).
     expect(p.actions).toEqual([expect.objectContaining({ label: 'همه', kind: 'buy', toman: 100, via: 'gold' })]);
   });

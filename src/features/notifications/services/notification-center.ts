@@ -5,9 +5,11 @@
  *  - expense_reminder: "did you record today's expenses?" (23:00 job)
  */
 import { createSupabaseAdminClient } from '@/shared/lib/supabase/admin';
-import { formatJalaali, todayJalaaliInTimezone } from '@/shared/utils/jalali';
+import { addDays, formatJalaali, jalaaliWeekday, parseJalaali, todayJalaaliInTimezone } from '@/shared/utils/jalali';
 import type { NotificationDeliveryKind, TelegramConnection } from '@/shared/types/domain';
-import { sendTelegramMessage } from '@/features/notifications/telegram/utils/telegram-client';
+import { sendTelegramDocument, sendTelegramMessage } from '@/features/notifications/telegram/utils/telegram-client';
+import { buildBackup } from '@/features/backup/build-backup';
+import { buildMonthlyReview, previousMonth, reviewLines, type ReviewSnapshot } from '@/features/monthly-review/monthly-review';
 import { formatTelegramMoney } from '@/features/notifications/telegram/utils/format-helpers';
 import { isPushConfigured, sendPushToUser } from '@/features/notifications/push/send-push';
 import { isOn, type NotifKey } from '@/features/notifications/utils/notification-prefs';
@@ -216,6 +218,82 @@ export async function processSellTargets(): Promise<{ sent: number; errors: stri
       }
     } catch (e) {
       errors.push(`${userId}:${(e as Error).message}`);
+    }
+  }
+  return { sent, errors };
+}
+
+/**
+ * Fridays (Tehran), 10:00 job: send each user a full backup file in Telegram.
+ * Once per Friday (delivery log). Telegram only: a push cannot carry a file.
+ */
+export async function processWeeklyBackups(force = false): Promise<{ sent: number; errors: string[] }> {
+  const today = todayJalaaliInTimezone(TEHRAN);
+  if (!force && jalaaliWeekday(today) !== 6) return { sent: 0, errors: [] };
+  const users = await loadUsers();
+  const key = formatJalaali(today);
+  const errors: string[] = [];
+  let sent = 0;
+  for (const [userId, ctx] of users) {
+    if (!ctx.connection || !isOn(ctx.channels, 'backup', 'telegram')) continue;
+    try {
+      if (!(await once(userId, 'backup', key))) continue;
+      const file = await buildBackup(userId);
+      const caption = `🗄 پشتیبان هفتگی خرجوک · ${fa(file.counts.transactions ?? 0)} تراکنش\nاین فایل همه‌ی داده‌هایت است؛ نگهش دار.`;
+      await sendTelegramDocument(ctx.connection.telegram_chat_id, file, caption);
+      sent++;
+    } catch (e) {
+      errors.push(`backup:${userId}:${(e as Error).message}`);
+    }
+  }
+  return { sent, errors };
+}
+
+/**
+ * 1st of each Jalali month (10:00 job): last month in dollars — wealth,
+ * spending vs the month before, best / worst asset by USD price.
+ */
+export async function processMonthlyReview(force = false): Promise<{ sent: number; errors: string[] }> {
+  const today = todayJalaaliInTimezone(TEHRAN);
+  if (!force && today.jd !== 1) return { sent: 0, errors: [] };
+  const range = previousMonth(today.jy, today.jm);
+  const startDate = parseJalaali(range.start)!;
+  const prevRange = previousMonth(startDate.jy, startDate.jm);
+  const from = formatJalaali(addDays(parseJalaali(range.before)!, -40));
+  const users = await loadUsers();
+  const admin = createSupabaseAdminClient();
+  const errors: string[] = [];
+  let sent = 0;
+  for (const [userId, ctx] of users) {
+    const wants = isOn(ctx.channels, 'monthly_review', 'telegram') || isOn(ctx.channels, 'monthly_review', 'push');
+    if (!wants) continue;
+    try {
+      if (!(await once(userId, 'monthly_review', range.start))) continue;
+      const [snaps, spend, prevSpend, assets] = await Promise.all([
+        admin.from('portfolio_snapshots').select('date_string, total_usd, by_asset').eq('user_id', userId).gte('date_string', from).lte('date_string', range.end),
+        admin.from('transactions').select('amount_usd_at_time').eq('user_id', userId).eq('type', 'EXPENSE').gte('date_string', range.start).lte('date_string', range.end),
+        admin.from('transactions').select('amount_usd_at_time').eq('user_id', userId).eq('type', 'EXPENSE').gte('date_string', prevRange.start).lte('date_string', prevRange.end),
+        admin.from('assets').select('id, name').eq('user_id', userId),
+      ]);
+      const sum = (rows: { amount_usd_at_time: number | null }[] | null) => (rows ?? []).reduce((s, r) => s + (Number(r.amount_usd_at_time) || 0), 0);
+      const prevRows = (prevSpend.data ?? []) as { amount_usd_at_time: number | null }[];
+      const review = buildMonthlyReview({
+        range,
+        snapshots: (snaps.data ?? []) as ReviewSnapshot[],
+        spendUsd: sum(spend.data as { amount_usd_at_time: number | null }[]),
+        prevSpendUsd: prevRows.length ? sum(prevRows) : null,
+      });
+      const names = new Map(((assets.data ?? []) as { id: string; name: string }[]).map((a) => [a.id, a.name]));
+      const [title, ...rest] = reviewLines(review, (id) => names.get(id) ?? 'دارایی');
+      sent += await deliver(userId, ctx, 'monthly_review', {
+        telegram: [title, ...rest].join('\n'),
+        title: title!.replace('🗓 ', ''),
+        body: rest.join(' · '),
+        url: '/pnl',
+        tag: `review:${range.start}`,
+      });
+    } catch (e) {
+      errors.push(`review:${userId}:${(e as Error).message}`);
     }
   }
   return { sent, errors };

@@ -21,7 +21,7 @@ function formatAxis(row: { valueKind: 'percent' | 'quantity'; currentValue: numb
 
 export function GoalsDriftWidget() {
   const router = useRouter();
-  const { goals, assets, categories, transactions } = useData();
+  const { goals, assets, transactions } = useData();
   const { usdRate, currencyMode } = useUI();
 
   const driftRows = useMemo(() => {
@@ -30,14 +30,13 @@ export function GoalsDriftWidget() {
         buildGoalDriftRows({
           goals,
           assets,
-          categories,
           transactions,
           currencyMode,
           usdRate,
         })
       )
     ).slice(0, 5);
-  }, [goals, assets, categories, transactions, currencyMode, usdRate]);
+  }, [goals, assets, transactions, currencyMode, usdRate]);
 
   if (driftRows.length === 0) return null;
 

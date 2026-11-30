@@ -17,15 +17,5 @@
       "remaining": 23.700736,
       "currentPortfolioPercent": 1.299264
     }
-  },
-  {
-    "id": "g3",
-    "progress": {
-      "current": 10.134257,
-      "target": 40,
-      "percentComplete": 25.335643,
-      "remaining": 29.865743,
-      "currentPortfolioPercent": 10.134257
-    }
   }
 ]

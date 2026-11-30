@@ -77,24 +77,6 @@ export function calculateAssetGoalProgress(
   };
 }
 
-export function calculateGroupGoalProgress(
-  goal: Goal,
-  snapshots: AssetValueSnapshot[],
-  totalValueToman = totalSnapshotValueToman(snapshots)
-): GoalProgress | null {
-  if (!goal.category_id || goal.target_kind !== 'allocation_percent') return null;
-  const groupValue = snapshots.reduce((sum, row) => {
-    return row.includedInBalance && row.asset.category_id === goal.category_id
-      ? sum + Math.max(0, row.valueToman)
-      : sum;
-  }, 0);
-  const currentPercent = totalValueToman > 0 ? (groupValue / totalValueToman) * 100 : 0;
-  return {
-    ...clampGoalProgress(currentPercent, Number(goal.target_percent ?? 0)),
-    currentPortfolioPercent: currentPercent,
-  };
-}
-
 export function goalTargetLabel(goal: Goal): string {
   if (goal.target_kind === 'quantity') {
     return Number(goal.target_quantity ?? 0).toLocaleString('en-US');

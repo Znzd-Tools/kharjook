@@ -144,3 +144,18 @@ export async function setTelegramWebhook(webhookUrl: string): Promise<void> {
     throw new Error(`setWebhook failed: ${await res.text()}`);
   }
 }
+
+/** Send a file (e.g. the weekly backup). Telegram bots accept up to 50 MB. */
+export async function sendTelegramDocument(chatId: number, file: { name: string; data: Uint8Array; type: string }, caption?: string): Promise<void> {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) throw new Error('TELEGRAM_BOT_TOKEN is not configured');
+  const form = new FormData();
+  form.append('chat_id', String(chatId));
+  if (caption) form.append('caption', caption);
+  form.append('document', new Blob([file.data as BlobPart], { type: file.type }), file.name);
+  const res = await fetch(`${TELEGRAM_API}/bot${token}/sendDocument`, { method: 'POST', body: form });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new TelegramSendError(`Telegram sendDocument failed (${res.status}): ${body}`, chatId, res.status === 403);
+  }
+}

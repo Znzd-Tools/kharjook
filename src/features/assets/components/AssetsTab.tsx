@@ -35,7 +35,6 @@ import {
 import {
   buildAssetSnapshots,
   calculateAssetGoalProgress,
-  calculateGroupGoalProgress,
   totalSnapshotValueToman,
 } from '@/features/goals/utils/goal-progress';
 import { GoalProgressDisplay } from '@/features/goals/components/GoalProgressDisplay';
@@ -114,16 +113,6 @@ export function AssetsTab() {
       .forEach((goal) => {
         if (!goal.asset_id) return;
         map.set(goal.asset_id, [...(map.get(goal.asset_id) ?? []), goal]);
-      });
-    return map;
-  }, [goals]);
-
-  const groupGoalByCategory = useMemo(() => {
-    const map = new Map<string, (typeof goals)[number]>();
-    goals
-      .filter((goal) => goal.scope === 'asset_group' && goal.target_kind === 'allocation_percent')
-      .forEach((goal) => {
-        if (goal.category_id) map.set(goal.category_id, goal);
       });
     return map;
   }, [goals]);
@@ -212,15 +201,6 @@ export function AssetsTab() {
                 </span>
               }
             >
-              {group.id !== 'uncategorized' && groupGoalByCategory.has(group.id) && (
-                <GoalProgressDisplay
-                  label="هدف گروه"
-                  kind="percent"
-                  variant="compact"
-                  className="px-1"
-                  progress={calculateGroupGoalProgress(groupGoalByCategory.get(group.id)!, snapshots, totalValueToman)}
-                />
-              )}
               <List>
                 {group.assets.map((asset) => (
                   <AssetListRow

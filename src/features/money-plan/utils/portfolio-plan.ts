@@ -5,7 +5,7 @@
  * Returns are in USD on purpose: in Toman almost everything "grows" because
  * the Toman loses value. A USD return shows if an asset really made money.
  */
-import type { Asset, Category, Goal } from '@/shared/types/domain';
+import type { Asset, Goal } from '@/shared/types/domain';
 
 export interface HoldingRow {
   asset: Asset;
@@ -78,10 +78,10 @@ export interface RebalancePlan {
 }
 
 /**
- * Allocation goals → buckets. Asset goals win over group goals for their
- * asset (the asset's value is taken out of its group).
+ * Allocation goals → buckets: one per asset goal and one per set. An asset
+ * with its own goal is taken out of its set (it counts in one bucket).
  */
-function buckets(rows: HoldingRow[], goals: Goal[], categories: Category[]): Bucket[] {
+function buckets(rows: HoldingRow[], goals: Goal[]): Bucket[] {
   const out: Bucket[] = [];
   const assetGoalIds = new Set<string>();
   for (const g of goals) {
@@ -91,29 +91,15 @@ function buckets(rows: HoldingRow[], goals: Goal[], categories: Category[]): Buc
     assetGoalIds.add(g.asset_id);
     out.push({ key: `a:${g.asset_id}`, label: r.asset.name, targetPct: Number(g.target_percent), currentToman: r.valueToman, asset: r.asset });
   }
-  // Sets: their assets leave their groups (an asset counts in one bucket).
-  const inSet = new Set<string>();
+  // Sets: one bucket each (an asset with its own goal is taken out).
   for (const g of goals) {
     if (g.scope !== 'basket' || !(Number(g.target_percent) > 0)) continue;
     const ids = new Set(g.asset_ids ?? []);
     const members = rows.filter((x) => ids.has(x.asset.id) && !assetGoalIds.has(x.asset.id));
-    members.forEach((m) => inSet.add(m.asset.id));
     const biggest = [...members].sort((a, b) => b.valueToman - a.valueToman)[0];
     out.push({
       key: `g:set:${g.id}`,
       label: g.name?.trim() || 'مجموعه',
-      targetPct: Number(g.target_percent),
-      currentToman: members.reduce((s, m) => s + m.valueToman, 0),
-      asset: biggest?.asset ?? null,
-    });
-  }
-  for (const g of goals) {
-    if (g.scope !== 'asset_group' || !g.category_id || !(Number(g.target_percent) > 0)) continue;
-    const members = rows.filter((x) => x.asset.category_id === g.category_id && !assetGoalIds.has(x.asset.id) && !inSet.has(x.asset.id));
-    const biggest = [...members].sort((a, b) => b.valueToman - a.valueToman)[0];
-    out.push({
-      key: `g:${g.category_id}`,
-      label: categories.find((c) => c.id === g.category_id)?.name ?? 'گروه',
       targetPct: Number(g.target_percent),
       currentToman: members.reduce((s, m) => s + m.valueToman, 0),
       asset: biggest?.asset ?? null,
@@ -125,13 +111,12 @@ function buckets(rows: HoldingRow[], goals: Goal[], categories: Category[]): Buc
 export function buildRebalance(input: {
   rows: HoldingRow[];
   goals: Goal[];
-  categories: Category[];
   newCashToman: number;
   allowSell: boolean;
 }): RebalancePlan {
-  const { rows, goals, categories, allowSell } = input;
+  const { rows, goals, allowSell } = input;
   const cash = Math.max(0, input.newCashToman);
-  const bs = buckets(rows, goals, categories);
+  const bs = buckets(rows, goals);
   const targetSumPct = bs.reduce((s, b) => s + b.targetPct, 0);
   if (bs.length === 0) return { actions: [], leftoverToman: cash, targetSumPct: 0, noGoals: true };
 

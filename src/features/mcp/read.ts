@@ -48,7 +48,7 @@ export function getOverview(book: Book) {
   const byGroup = new Map<string, number>();
   for (const h of hs) byGroup.set(groupName(h.asset.category_id), (byGroup.get(groupName(h.asset.category_id)) ?? 0) + h.st.currentValueToman);
   const pnl = buildPnlSummary(book.assets, book.transactions, book.dailyPrices, book.usdRate, today());
-  const goals = buildGoalDriftRows({ goals: book.goals, assets: book.assets, categories: book.categories, transactions: book.transactions, currencyMode: 'TOMAN', usdRate: book.usdRate });
+  const goals = buildGoalDriftRows({ goals: book.goals, assets: book.assets, transactions: book.transactions, currencyMode: 'TOMAN', usdRate: book.usdRate });
   const view = (k: 'active' | 'year' | 'allTime') => ({
     toman: r0(pnl[k].value.toman),
     usd: r2(pnl[k].value.usd),
@@ -136,7 +136,7 @@ export function getAssets(book: Book) {
 }
 
 export function getGoals(book: Book) {
-  const rows = buildGoalDriftRows({ goals: book.goals, assets: book.assets, categories: book.categories, transactions: book.transactions, currencyMode: 'TOMAN', usdRate: book.usdRate });
+  const rows = buildGoalDriftRows({ goals: book.goals, assets: book.assets, transactions: book.transactions, currencyMode: 'TOMAN', usdRate: book.usdRate });
   return {
     goals: rows.map((r) => {
       const g = book.goals.find((x) => x.id === r.id)!;
@@ -154,7 +154,7 @@ export function getGoals(book: Book) {
         suggested_action: r.actionSuggestion,
       };
     }),
-    rule_problems: validateGoalSet(book.goals, book.assets, book.categories),
+    rule_problems: validateGoalSet(book.goals, book.assets),
   };
 }
 

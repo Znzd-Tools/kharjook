@@ -63,8 +63,8 @@ export function PortfolioPlanView() {
   const score = useMemo(() => buildScorecard(rows), [rows]);
   const hasGoals = goals.some((g) => g.target_kind === 'allocation_percent');
   const plan = useMemo(
-    () => buildRebalance({ rows, goals, categories, newCashToman: Number(newCash) || 0, allowSell }),
-    [rows, goals, categories, newCash, allowSell]
+    () => buildRebalance({ rows, goals, newCashToman: Number(newCash) || 0, allowSell }),
+    [rows, goals, newCash, allowSell]
   );
 
   const risks = useMemo(() => {

@@ -37,7 +37,6 @@ interface Draft {
   id: string | null;
   scope: GoalScope;
   assetId: string | null;
-  categoryId: string | null;
   /** Set ("basket") goals: name and assets. */
   name: string;
   assetIds: string[];
@@ -45,7 +44,7 @@ interface Draft {
   value: string;
 }
 
-const EMPTY: Draft = { id: null, scope: 'asset_group', assetId: null, categoryId: null, name: '', assetIds: [], kind: 'allocation_percent', value: '' };
+const EMPTY: Draft = { id: null, scope: 'basket', assetId: null, name: '', assetIds: [], kind: 'allocation_percent', value: '' };
 
 /** The goal row a draft would save (also used to check the rules live). */
 function draftToGoal(draft: Draft, userId: string): Omit<Goal, 'id'> {
@@ -55,7 +54,6 @@ function draftToGoal(draft: Draft, userId: string): Omit<Goal, 'id'> {
     user_id: userId,
     scope: draft.scope,
     asset_id: draft.scope === 'asset' ? draft.assetId : null,
-    category_id: draft.scope === 'asset_group' ? draft.categoryId : null,
     name: draft.scope === 'basket' ? draft.name.trim() : null,
     asset_ids: draft.scope === 'basket' ? draft.assetIds : null,
     target_kind: kind,
@@ -68,33 +66,30 @@ export function GoalsView() {
   const goBack = useSafeBack('/assets');
   const confirm = useConfirm();
   const { user } = useAuth();
-  const { assets, categories, transactions, goals, setGoals } = useData();
+  const { assets, transactions, goals, setGoals } = useData();
   const { currencyMode, usdRate } = useUI();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
 
   const rows = useMemo(
-    () => buildGoalDriftRows({ goals, assets, categories, transactions, currencyMode, usdRate }),
-    [goals, assets, categories, transactions, currencyMode, usdRate]
+    () => buildGoalDriftRows({ goals, assets, transactions, currencyMode, usdRate }),
+    [goals, assets, transactions, currencyMode, usdRate]
   );
   const rowById = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
-  const assetCats = categories.filter((c) => c.kind === 'asset');
 
   const met = rows.filter((r) => isGoalMet(r.currentValue, r.targetValue, r.valueKind)).length;
-  const groupGoals = goals.filter((g) => g.scope === 'asset_group');
   const basketGoals = goals.filter((g) => g.scope === 'basket');
   const assetGoals = goals.filter((g) => g.scope === 'asset');
-  const groupSum = [...groupGoals, ...basketGoals].reduce((s, g) => s + Number(g.target_percent ?? 0), 0);
+  const setSum = basketGoals.reduce((s, g) => s + Number(g.target_percent ?? 0), 0);
   /** Assets that can go in a set: the investment portfolio only. */
   const portfolioAssets = assets.filter((a) => a.include_in_balance !== false);
 
-  const openNew = () => setDraft({ ...EMPTY, scope: assetCats.length ? 'asset_group' : 'asset' });
+  const openNew = () => setDraft({ ...EMPTY });
   const openEdit = (goal: Goal) =>
     setDraft({
       id: goal.id,
       scope: goal.scope,
       assetId: goal.asset_id,
-      categoryId: goal.category_id,
       name: goal.name ?? '',
       assetIds: goal.asset_ids ?? [],
       kind: goal.target_kind,
@@ -107,12 +102,11 @@ export function GoalsView() {
     const payload = draftToGoal(draft, user.id);
     const kind = payload.target_kind;
     if (draft.scope === 'asset' && !draft.assetId) return toast.error('دارایی را انتخاب کن');
-    if (draft.scope === 'asset_group' && !draft.categoryId) return toast.error('گروه را انتخاب کن');
     if (draft.scope === 'basket' && !draft.name.trim()) return toast.error('برای مجموعه یک نام بگذار');
     if (draft.scope === 'basket' && draft.assetIds.length < 2) return toast.error('حداقل دو دارایی انتخاب کن');
     if (!(target > 0) || (kind === 'allocation_percent' && target > 100)) return toast.error(kind === 'allocation_percent' ? 'درصد باید بین ۰ و ۱۰۰ باشد' : 'مقدار را وارد کن');
     const next = [...goals.filter((g) => g.id !== draft.id), { ...payload, id: draft.id ?? '__new__' } as Goal];
-    const issues = validateGoalSet(next, assets, categories);
+    const issues = validateGoalSet(next, assets);
     if (issues.length) return toast.error(issues[0]!);
     setSaving(true);
     const res = draft.id
@@ -202,23 +196,15 @@ export function GoalsView() {
                 <p className="text-title font-bold text-fg">
                   {met.toLocaleString('fa-IR')} از {rows.length.toLocaleString('fa-IR')}
                 </p>
-                {groupGoals.length + basketGoals.length > 0 && (
+                {basketGoals.length > 0 && (
                   <Text variant="caption" tone="subtle">
-                    جمع هدف گروه‌ها{basketGoals.length > 0 ? ' و مجموعه‌ها' : ''}: {groupSum.toLocaleString('fa-IR', { maximumFractionDigits: 1 })}٪
+                    جمع هدف مجموعه‌ها: {setSum.toLocaleString('fa-IR', { maximumFractionDigits: 1 })}٪
                   </Text>
                 )}
               </div>
               <Avatar size="lg" tone={met === rows.length ? 'mint' : 'lilac'} fallback={met === rows.length ? <CheckCircle2 /> : <Target />} />
             </section>
 
-            {groupGoals.length > 0 && (
-              <section aria-label="گروه‌ها" className="space-y-2">
-                <Text variant="caption" tone="muted" className="px-1 font-semibold">
-                  گروه‌ها
-                </Text>
-                <ul className="space-y-2">{groupGoals.map(card)}</ul>
-              </section>
-            )}
             {basketGoals.length > 0 && (
               <section aria-label="مجموعه‌ها" className="space-y-2">
                 <Text variant="caption" tone="muted" className="px-1 font-semibold">
@@ -265,7 +251,6 @@ export function GoalsView() {
                   value={draft.scope}
                   onValueChange={(v) => setDraft({ ...draft, scope: v as GoalScope, kind: 'allocation_percent' })}
                   options={[
-                    { value: 'asset_group', label: 'یک گروه' },
                     { value: 'basket', label: 'چند دارایی' },
                     { value: 'asset', label: 'یک دارایی' },
                   ]}
@@ -298,18 +283,6 @@ export function GoalsView() {
                   </div>
                 </Field>
               </>
-            ) : draft.scope === 'asset_group' ? (
-              <Field label="گروه">
-                <PickerField
-                  title="گروه دارایی"
-                  disabled={Boolean(draft.id)}
-                  options={assetCats
-                    .filter((c) => draft.id || !groupGoals.some((g) => g.category_id === c.id))
-                    .map((c) => ({ value: c.id, label: c.name }))}
-                  value={draft.categoryId}
-                  onValueChange={(v) => setDraft({ ...draft, categoryId: v })}
-                />
-              </Field>
             ) : (
               <>
                 <Field label="دارایی">
@@ -338,13 +311,13 @@ export function GoalsView() {
             )}
             <Field
               label={draft.kind === 'quantity' && draft.scope === 'asset' ? `مقدار هدف (${assets.find((a) => a.id === draft.assetId)?.unit ?? ''})` : 'درصد هدف از کل سبد'}
-              hint={draft.kind === 'quantity' && draft.scope === 'asset' ? 'مثلاً ۱۰۰ گرم طلا.' : 'جمع همه گروه‌ها و مجموعه‌ها حداکثر ۱۰۰٪.'}
+              hint={draft.kind === 'quantity' && draft.scope === 'asset' ? 'مثلاً ۱۰۰ گرم طلا.' : 'جمع همه‌ی مجموعه‌ها حداکثر ۱۰۰٪.'}
             >
               <AmountField value={draft.value} onValueChange={(v) => setDraft({ ...draft, value: v })} unitLabel={draft.kind === 'quantity' && draft.scope === 'asset' ? ' ' : '٪'} />
             </Field>
             {(() => {
               const issues = draft.value
-                ? validateGoalSet([...goals.filter((g) => g.id !== draft.id), { ...draftToGoal(draft, ''), id: draft.id ?? '__new__' }], assets, categories)
+                ? validateGoalSet([...goals.filter((g) => g.id !== draft.id), { ...draftToGoal(draft, ''), id: draft.id ?? '__new__' }], assets)
                 : [];
               return issues.length ? <Banner tone="warning">{issues[0]}</Banner> : null;
             })()}

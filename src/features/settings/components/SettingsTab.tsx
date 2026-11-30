@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Avatar, Button, List, ListRow, Section, SegmentedControl, TopBar, useConfirm } from '@/design-system';
-import { Bell, Landmark, Lightbulb, LayoutGrid, Percent, Target, TrendingUp } from '@/design-system/icons';
+import { Avatar, Button, List, ListRow, Section, SegmentedControl, TopBar, toast, useConfirm } from '@/design-system';
+import { Bell, Download, Landmark, Lightbulb, LayoutGrid, Percent, Target, TrendingUp } from '@/design-system/icons';
 import { useAuth, useUI } from '@/features/portfolio/PortfolioProvider';
 import { latinizeDigits } from '@/shared/utils/latinize-digits';
 import { PasskeySettingsSection } from '@/features/settings/components/PasskeySettingsSection';
@@ -93,6 +93,18 @@ export function SettingsTab() {
               leading={<Avatar size="sm" tone="lilac" fallback={<Lightbulb />} />}
               title="اتصال به Claude"
               subtitle="Claude دفترت را بخواند و تراکنش ثبت کند"
+              size="sm"
+            />
+          </List>
+        </Section>
+
+        <Section title="پشتیبان" description="هر جمعه یک فایل کامل در تلگرامت می‌آید (از «اعلان‌ها» قابل خاموش کردن).">
+          <List>
+            <ListRow
+              render={<a href="/api/backup" download onClick={() => toast.show('فایل پشتیبان آماده می‌شود…')} />}
+              leading={<Avatar size="sm" tone="mint" fallback={<Download />} />}
+              title="دانلود پشتیبان کامل"
+              subtitle="همه‌ی تراکنش‌ها، دارایی‌ها، وام‌ها و تنظیمات · فایل JSON فشرده"
               size="sm"
             />
           </List>

@@ -309,29 +309,8 @@ export function useHomeStats() {
             }),
           };
         }
-        const category = goal.category_id ? categoryById.get(goal.category_id) : null;
-        if (!category) return null;
-        const groupValueToman = mainDistributionMap.get(category.id) ?? 0;
-        const currentPercent =
-          assetsValueToman > 0 ? (groupValueToman / assetsValueToman) * 100 : 0;
-        return {
-          id: goal.id,
-          name: category.name,
-          kindLabel: 'گروه',
-          valueKind: 'percent' as const,
-          currentValue: currentPercent,
-          targetValue,
-          buySuggestion: buildGoalBuySuggestion({
-            name: category.name,
-            kind: 'percent',
-            current: currentPercent,
-            target: targetValue,
-            currentValueToman: groupValueToman,
-            portfolioValueToman: assetsValueToman,
-            currencyMode,
-            usdRate,
-          }),
-        };
+        // Set (basket) goals are shown by the goals screen, not here.
+        return null;
       })
       .filter((row) => row !== null) as HomeGoalRow[];
     goalComparison.sort((a, b) => b.targetValue - a.targetValue);

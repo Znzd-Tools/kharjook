@@ -88,6 +88,8 @@ const GROUPS: { title: string; items: Item[] }[] = [
     items: [
       { key: 'sell_target', title: 'هدف فروش و حد ضرر', when: '۱۰:۰۰ و ۲۳:۰۰', about: 'وقتی یک دارایی به هدف فروش دلاری یا حد ضرر دلاری‌ات برسد. فقط یک بار، تا قیمت دوباره ۳٪ دور شود.', icon: <Target />, tone: 'mint' },
       { key: 'price_update', title: 'به‌روزرسانی قیمت‌ها', when: '۱۰:۰۰', about: 'وقتی به‌روزرسانی روزانه قیمت‌ها تمام شد، با نرخ دلار.', icon: <Coins />, tone: 'lemon' },
+      { key: 'monthly_review', title: 'مرور ماهانه (دلاری)', when: 'اول هر ماه ۱۰:۰۰', about: 'ثروتت به دلار در ماه قبل، خرج ماه به دلار در مقایسه با ماه قبلش، و بهترین و بدترین دارایی بر اساس قیمت دلاری.', icon: <TrendingUp />, tone: 'lilac' },
+      { key: 'backup', title: 'پشتیبان هفتگی', when: 'جمعه ۱۰:۰۰', about: 'فایل کامل همه‌ی داده‌هایت هر جمعه در تلگرام. اگر چیزی خراب یا پاک شد، داده‌ها دست خودت است.', icon: <FileText />, tone: 'mint', telegramOnly: true },
       { key: 'report', title: 'گزارش دوره‌ای', when: '۱۰:۰۰', about: 'خلاصه درآمد، هزینه و ارزش سبد. متن بلند است، فقط در تلگرام.', icon: <TrendingUp />, tone: 'sky', telegramOnly: true },
     ],
   },

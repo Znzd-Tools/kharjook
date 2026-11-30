@@ -1,6 +1,5 @@
 import type {
   Asset,
-  Category,
   CurrencyMode,
   Goal,
   Transaction,
@@ -28,15 +27,12 @@ export type GoalDriftRow = {
 export function buildGoalDriftRows(input: {
   goals: Goal[];
   assets: Asset[];
-  categories: Category[];
   transactions: Transaction[];
   currencyMode: CurrencyMode;
   usdRate: number;
 }): GoalDriftRow[] {
-  const { goals, assets, categories, transactions, currencyMode, usdRate } = input;
-  const categoryById = new Map(categories.map((c) => [c.id, c]));
+  const { goals, assets, transactions, currencyMode, usdRate } = input;
   const assetValueById = new Map<string, number>();
-  const mainDistributionMap = new Map<string, number>();
   let assetsValueToman = 0;
 
   for (const asset of assets) {
@@ -45,11 +41,6 @@ export function buildGoalDriftRows(input: {
     assetsValueToman += stats.currentValueToman;
     if (stats.currentValueToman > 0) {
       assetValueById.set(asset.id, stats.currentValueToman);
-      const catId = asset.category_id ?? '__uncat__';
-      mainDistributionMap.set(
-        catId,
-        (mainDistributionMap.get(catId) ?? 0) + stats.currentValueToman
-      );
     }
   }
 
@@ -176,39 +167,6 @@ export function buildGoalDriftRows(input: {
       continue;
     }
 
-    const category = goal.category_id ? categoryById.get(goal.category_id) : null;
-    if (!category) continue;
-    const groupValueToman = mainDistributionMap.get(category.id) ?? 0;
-    const currentValue =
-      assetsValueToman > 0 ? (groupValueToman / assetsValueToman) * 100 : 0;
-    const valueKind = goalValueKindFromGoal(goal.target_kind);
-    const progress = {
-      current: currentValue,
-      target: targetValue,
-      percentComplete: targetValue > 0 ? (currentValue / targetValue) * 100 : 0,
-      remaining: Math.max(0, targetValue - currentValue),
-    };
-    const suggestion = buildGoalActionSuggestion({
-      name: category.name,
-      kind: 'percent',
-      current: currentValue,
-      target: targetValue,
-      currentValueToman: groupValueToman,
-      portfolioValueToman: assetsValueToman,
-      currencyMode,
-      usdRate,
-      allowSell: true,
-    });
-    rows.push({
-      id: goal.id,
-      name: category.name,
-      kindLabel: 'گروه',
-      valueKind,
-      currentValue,
-      targetValue,
-      deltaLabel: computeGoalDelta(progress, valueKind, '%').deltaLabel,
-      actionSuggestion: suggestion?.message ?? null,
-    });
   }
 
   return rows;

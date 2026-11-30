@@ -26,9 +26,11 @@ export type NotificationDeliveryKind =
   | 'category_cap_alert'
   | 'push_reminder'
   | 'expense_reminder'
-  | 'price_update';
-/** asset_group = an asset category; basket = a hand-picked set of assets (one % for all). */
-export type GoalScope = 'asset' | 'asset_group' | 'basket';
+  | 'price_update'
+  | 'backup'
+  | 'monthly_review';
+/** asset = one asset; basket = a hand-picked set of assets (one % for all). */
+export type GoalScope = 'asset' | 'basket';
 export type GoalTargetKind = 'quantity' | 'allocation_percent';
 
 export interface Category {
@@ -240,7 +242,6 @@ export interface Goal {
   user_id: string;
   scope: GoalScope;
   asset_id: string | null;
-  category_id: string | null;
   /** Basket goals only: its name and its assets (2 or more). */
   name?: string | null;
   asset_ids?: string[] | null;

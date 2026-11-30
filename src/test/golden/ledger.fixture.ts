@@ -67,9 +67,8 @@ export const dailyPrices: DailyPrice[] = [
 ] as DailyPrice[];
 
 export const goals: Goal[] = [
-  { id: 'g1', user_id: 'u1', scope: 'asset', asset_id: 'gold', category_id: null, target_kind: 'quantity', target_quantity: 20, target_percent: null },
-  { id: 'g2', user_id: 'u1', scope: 'asset', asset_id: 'usd', category_id: null, target_kind: 'allocation_percent', target_quantity: null, target_percent: 25 },
-  { id: 'g3', user_id: 'u1', scope: 'asset_group', asset_id: null, category_id: 'c-metal', target_kind: 'allocation_percent', target_quantity: null, target_percent: 40 },
+  { id: 'g1', user_id: 'u1', scope: 'asset', asset_id: 'gold', target_kind: 'quantity', target_quantity: 20, target_percent: null },
+  { id: 'g2', user_id: 'u1', scope: 'asset', asset_id: 'usd', target_kind: 'allocation_percent', target_quantity: null, target_percent: 25 },
 ] as Goal[];
 
 let n = 0;

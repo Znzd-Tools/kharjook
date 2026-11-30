@@ -208,7 +208,6 @@ export function HomeV2() {
         label: d.name,
         value: d.valueToman,
         color: d.id === "__uncat__" ? "var(--color-chart-other)" : categories.find((c) => c.id === d.id)?.color,
-        note: pctNote(goals.find((g) => g.scope === "asset_group" && g.category_id === d.id)?.target_percent),
       }));
     }
     const order = new Map(assets.map((a, i) => [a.id, i]));

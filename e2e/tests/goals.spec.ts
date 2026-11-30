@@ -6,18 +6,14 @@ test('a set of assets gets one goal together (e.g. dollar + fund = 30%)', async 
   await open(page, '/manage/goals');
   await page.getByRole('button', { name: 'هدف جدید' }).click();
   const sheet = page.getByRole('dialog', { name: 'هدف جدید' });
-  await sheet.getByRole('radio', { name: 'چند دارایی' }).or(sheet.getByRole('button', { name: 'چند دارایی' })).first().click();
+  // «چند دارایی» is the default for a new goal (group goals are gone).
+  await expect(sheet.getByText('یک گروه')).toHaveCount(0);
   await sheet.getByPlaceholder('نام مجموعه').fill('ارز و سهام');
   const picks = sheet.getByRole('group', { name: 'دارایی‌های این مجموعه' });
   await picks.getByRole('checkbox', { name: 'دلار' }).click();
   await picks.getByRole('checkbox', { name: 'صندوق' }).click();
 
-  // Gold is in the metals group, which has its own goal: it would count twice.
-  await picks.getByRole('checkbox', { name: 'طلا' }).click();
   await sheet.getByRole('textbox').last().fill('30');
-  await expect(sheet.getByText(/دو بار حساب می‌شود/)).toBeVisible();
-  await picks.getByRole('checkbox', { name: 'طلا' }).click();
-  await expect(sheet.getByText(/دو بار حساب می‌شود/)).toHaveCount(0);
 
   await sheet.getByRole('button', { name: 'ذخیره' }).click();
   await expect
