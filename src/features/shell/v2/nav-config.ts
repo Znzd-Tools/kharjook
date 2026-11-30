@@ -55,11 +55,12 @@ export const TABS: TabConfig[] = [
       { href: '/assets', label: 'دارایی‌ها' },
       { href: '/wallets', label: 'کیف پول‌ها' },
       { href: '/pnl', label: 'سود و زیان' },
-      { href: '/prices', label: 'قیمت‌ها' },
       { href: '/portfolio-plan', label: 'برنامه سبد' },
+      { href: '/prices', label: 'قیمت‌ها' },
     ],
     menu: [
       { href: '/manage/goals', label: 'اهداف تخصیص', icon: 'target' },
+      { href: '/manage/sell-targets', label: 'هدف‌های فروش (دلاری)', icon: 'chart' },
       { href: '/manage/assets', label: 'ویرایش دارایی‌ها', icon: 'coins' },
       { href: '/manage/wallets', label: 'ویرایش کیف پول‌ها', icon: 'wallet' },
       { href: '/manage/places', label: 'محل نگهداری دارایی‌ها', icon: 'place' },

@@ -32,6 +32,7 @@ type Tone = 'lemon' | 'mint' | 'sky' | 'peach' | 'rose' | 'lilac';
 const LOOK: Record<ShortcutKey, { icon: React.ReactNode; tone: Tone }> = {
   places: { icon: <Landmark />, tone: 'mint' },
   goals: { icon: <Target />, tone: 'lilac' },
+  sell: { icon: <TrendingUp />, tone: 'peach' },
   calendar: { icon: <CalendarDays />, tone: 'sky' },
   debts: { icon: <CreditCard />, tone: 'rose' },
   persons: { icon: <Users />, tone: 'peach' },

@@ -409,7 +409,7 @@ export function HomeV2() {
       key: "sell",
       icon: <Coins />,
       text: `${names.slice(0, 2).join("، ")}${names.length > 2 ? " و …" : ""} به ${stops ? "هدف یا حد ضرر" : "هدف فروش"} رسید`,
-      href: `/assets/${reachedTargets[0]!.asset_id}`,
+      href: names.length > 1 ? "/manage/sell-targets" : `/assets/${reachedTargets[0]!.asset_id}`,
       tone: stops ? "negative" : "warning",
     });
   }

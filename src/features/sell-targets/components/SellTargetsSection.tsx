@@ -5,23 +5,15 @@
  * (Telegram / app) when reached; the jobs run at 10:00 and 23:00 Tehran.
  */
 import { useMemo, useState } from 'react';
-import { AmountField, Badge, Button, Field, IconButton, Input, ProgressBar, Section, SegmentedControl, Sheet, Text, toast, useConfirm } from '@/design-system';
-import { Plus, Target, Trash2 } from '@/design-system/icons';
+import { AmountField, Button, Field, Input, Section, SegmentedControl, Sheet, Text, toast, useConfirm } from '@/design-system';
+import { Plus, Target } from '@/design-system/icons';
 import { supabase } from '@/shared/lib/supabase/client';
 import { useAuth } from '@/features/portfolio/PortfolioProvider';
 import type { Asset } from '@/shared/types/domain';
 import type { AssetPnl } from '@/features/reports/utils/asset-pnl';
 import { useSellTargets } from '../hooks/use-sell-targets';
-import {
-  activeProfitPctUsd,
-  formatCurrent,
-  formatTargetValue,
-  isReached,
-  isStopLoss,
-  progressOf,
-  SELL_KIND_LABEL,
-  type SellTargetKind,
-} from '../utils/sell-targets';
+import { activeProfitPctUsd, formatCurrent, SELL_KIND_LABEL, type SellTargetKind } from '../utils/sell-targets';
+import { SellTargetCard } from './SellTargetCard';
 
 export function SellTargetsSection({ asset, pnl }: { asset: Asset; pnl: AssetPnl | null }) {
   const { user } = useAuth();
@@ -86,37 +78,9 @@ export function SellTargetsSection({ asset, pnl }: { asset: Asset; pnl: AssetPnl
         </button>
       ) : (
         <ul className="space-y-2">
-          {mine.map((t) => {
-            const reached = isReached(t.kind, Number(t.value), market);
-            const stop = isStopLoss(t.kind);
-            const prog = progressOf(t.kind, Number(t.value), market);
-            return (
-              <li key={t.id} className="space-y-2 rounded-card bg-panel p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 space-y-0.5">
-                    <p className="text-callout text-fg">
-                      {SELL_KIND_LABEL[t.kind]} <span className="font-semibold tabular">{formatTargetValue(t.kind, Number(t.value))}</span>
-                    </p>
-                    <p className="text-caption text-fg-subtle">
-                      الان: <span className="tabular" dir="ltr">{formatCurrent(t.kind, market)}</span>
-                      {t.note ? ` · ${t.note}` : ''}
-                    </p>
-                  </div>
-                  <span className="flex shrink-0 items-center gap-1">
-                    {reached ? (
-                      <Badge tone={stop ? 'negative' : 'positive'}>{stop ? 'به حد ضرر رسید' : 'به هدف رسید'}</Badge>
-                    ) : !t.armed ? (
-                      <Badge tone="neutral">هشدار داده شد</Badge>
-                    ) : (
-                      <Badge tone="accent">فعال</Badge>
-                    )}
-                    <IconButton size="sm" variant="ghost" aria-label="حذف هدف" icon={<Trash2 />} onClick={() => void remove(t.id)} />
-                  </span>
-                </div>
-                {prog != null && <ProgressBar value={prog * 100} tone={stop ? 'negative' : reached ? 'positive' : 'accent'} size="sm" />}
-              </li>
-            );
-          })}
+          {mine.map((t) => (
+            <SellTargetCard key={t.id} target={t} market={market} onDelete={() => void remove(t.id)} />
+          ))}
         </ul>
       )}
 

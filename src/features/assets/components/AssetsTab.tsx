@@ -13,7 +13,6 @@ import {
   ChipGroup,
   Delta,
   EmptyState,
-  IconButton,
   List,
   ListRow,
   Section,
@@ -136,17 +135,20 @@ export function AssetsTab() {
     <div className="space-y-5 px-(--ds-gutter) pt-1 pb-6">
       <PortfolioPnlCard />
 
-      <Section
-        title="دارایی‌ها"
-        action={
-          <div className="flex items-center gap-1">
-            <IconButton size="sm" variant="ghost" aria-label="هدف‌ها" icon={<Target />} onClick={() => router.push('/manage/goals')} />
-            <IconButton size="sm" variant="ghost" aria-label="قیمت‌ها و نرخ‌ها" icon={<TrendingUp />} onClick={() => router.push('/prices')} />
-            <IconButton size="sm" variant="ghost" aria-label="محل نگهداری دارایی‌ها" icon={<Landmark />} onClick={() => router.push('/manage/places')} />
-            <IconButton size="sm" variant="ghost" aria-label="مدیریت دارایی‌ها" icon={<Settings />} onClick={() => router.push('/manage/assets')} />
-          </div>
-        }
-      >
+      <Section title="دارایی‌ها">
+        {/* Labeled actions (icons alone were guesswork). Prices are a tab above. */}
+        <nav aria-label="کارهای دارایی‌ها" className="-mx-(--ds-gutter) flex gap-2 overflow-x-auto px-(--ds-gutter) pb-1">
+          {[
+            { href: '/manage/goals', label: 'اهداف', icon: <Target /> },
+            { href: '/manage/sell-targets', label: 'هدف‌های فروش', icon: <TrendingUp /> },
+            { href: '/manage/places', label: 'محل‌ها', icon: <Landmark /> },
+            { href: '/manage/assets', label: 'ویرایش', icon: <Settings /> },
+          ].map((a) => (
+            <Button key={a.href} size="sm" variant="secondary" startIcon={a.icon} className="shrink-0" onClick={() => router.push(a.href)}>
+              {a.label}
+            </Button>
+          ))}
+        </nav>
         {isLoadingData && assets.length === 0 && (
           <div className="space-y-2">
             {[0, 1, 2].map((i) => (

@@ -15,4 +15,11 @@ test('dollar sell target: add on the asset page, reached → badge and Home atte
 
   await open(page, '/');
   await expect(page.getByText(/طلا به هدف فروش رسید/)).toBeVisible();
+
+  // All targets page, reached from the labeled action on the assets tab.
+  await open(page, '/assets');
+  await page.getByRole('navigation', { name: 'کارهای دارایی‌ها' }).getByRole('button', { name: 'هدف‌های فروش' }).click();
+  await expect(page).toHaveURL(/\/manage\/sell-targets/);
+  await expect(page.getByText('طلا').first()).toBeVisible();
+  await expect(page.getByText('به هدف رسید')).toBeVisible();
 });

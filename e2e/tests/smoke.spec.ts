@@ -5,7 +5,7 @@ const ROUTES = [
   '/', '/assets', '/assets/gold', '/wallets', '/wallets/w-irt', '/transactions', '/transactions/new',
   '/deadlines', '/deadlines/loans', '/deadlines/checks', '/deadlines/subscriptions', '/deadlines/persons',
   '/deadlines/persons/p-ali', '/budget', '/prices', '/reports', '/reports/cashflow', '/reports/assets',
-  '/settings', '/manage/assets', '/manage/wallets', '/manage/categories', '/manage/goals',
+  '/settings', '/manage/assets', '/manage/wallets', '/manage/categories', '/manage/goals', '/manage/sell-targets', '/manage/archive', '/calendar',
   '/manage/rates', '/manage/price-sources',
 ];
 

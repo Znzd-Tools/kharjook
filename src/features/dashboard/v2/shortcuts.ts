@@ -5,6 +5,7 @@
 export const SHORTCUTS = [
   { key: 'places', label: 'محل دارایی‌ها', href: '/manage/places' },
   { key: 'goals', label: 'اهداف', href: '/manage/goals' },
+  { key: 'sell', label: 'هدف‌های فروش', href: '/manage/sell-targets' },
   { key: 'calendar', label: 'تقویم پرداخت', href: '/calendar' },
   { key: 'debts', label: 'بدهی‌ها', href: '/debts' },
   { key: 'persons', label: 'اشخاص', href: '/deadlines/persons' },
