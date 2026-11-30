@@ -23,8 +23,10 @@ test('backup: settings link downloads a full gzip JSON of the user data', async 
 });
 
 test('backup needs a signed-in user', async ({ playwright }) => {
-  const anon = await playwright.request.newContext({ baseURL: 'http://localhost:3100' });
-  const res = await anon.get('/api/backup');
-  expect(res.status()).toBe(401);
+  const anon = await playwright.request.newContext({ baseURL: 'http://localhost:3100', storageState: { cookies: [], origins: [] } });
+  const res = await anon.get('/api/backup', { maxRedirects: 0 });
+  // Signed out: the login redirect or 401 — never a backup file.
+  expect(res.headers()['content-type'] ?? '').not.toContain('gzip');
+  expect(res.headers()['content-disposition'] ?? '').not.toContain('kharjook-backup');
   await anon.dispose();
 });

@@ -19,7 +19,8 @@ test('tag an expense; filter the ledger and the report by tag', async ({ page })
 
   await open(page, '/transactions');
   await page.getByRole('group', { name: 'برچسب' }).getByRole('button', { name: '#سفر شمال' }).click();
-  const rows = page.getByRole('main').getByRole('button', { name: /#سفر شمال/ });
+  // Rows only (the filter chip also says #سفر شمال): the row's title is its category.
+  const rows = page.getByRole('main').getByRole('button', { name: /#سفر شمال/ }).filter({ hasText: 'خوراک' });
   await expect(rows).toHaveCount(1);
 
   await open(page, '/reports/cashflow?period=month&tag=' + encodeURIComponent('سفر شمال'));
