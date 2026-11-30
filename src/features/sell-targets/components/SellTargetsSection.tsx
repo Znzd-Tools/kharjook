@@ -40,7 +40,7 @@ export function SellTargetsSection({ asset, pnl }: { asset: Asset; pnl: AssetPnl
     const v = Number(value);
     if (!user || !(v > 0)) return toast.error('مقدار را وارد کن');
     setBusy(true);
-    const { error } = await supabase.from('asset_sell_targets').insert({ user_id: user.id, asset_id: asset.id, kind, value: v, note: note.trim() || null });
+    const { error } = await supabase.from('asset_sell_targets').insert({ user_id: user.id, asset_id: asset.id, kind, value: v, note: note.trim() || null, armed: true });
     setBusy(false);
     if (error) return toast.error('ذخیره نشد');
     await reload();
