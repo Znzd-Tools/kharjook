@@ -66,6 +66,9 @@ import {
 import { buildYearCashflowByMonth } from "@/features/dashboard/utils/year-cashflow";
 import { RANGE_DAYS, heroTrend, trendChangePct, type TrendRange } from "@/features/dashboard/utils/hero-trend";
 import { useSnapshots } from "@/features/portfolio-history/components/NetWorthTrend";
+import { useSellTargets } from "@/features/sell-targets/hooks/use-sell-targets";
+import { activeProfitPctUsd, isReached, isStopLoss } from "@/features/sell-targets/utils/sell-targets";
+import { computeAssetPnl } from "@/features/reports/utils/asset-pnl";
 import {
   avgMonthlyExpense,
   idleCash,
@@ -155,6 +158,7 @@ export function HomeV2() {
   const [allocView, setAllocView] = useState<"groups" | "assets">("groups");
   const [range, setRange] = useState<TrendRange>("1m");
   const snapshots = useSnapshots();
+  const { targets: sellTargets } = useSellTargets();
   const [capFor, setCapFor] = useState<string | null>(null);
   const { pay, busyKey } = useSettleDeadline();
 
@@ -384,6 +388,28 @@ export function HomeV2() {
       href: "/prices",
       tone: "warning",
     });
+  // Dollar sell targets / stop losses reached now (live prices).
+  const reachedTargets = sellTargets.filter((t) => {
+    const a = assets.find((x) => x.id === t.asset_id);
+    if (!a) return false;
+    const p = computeAssetPnl(a, transactions, dailyPrices, usdRate, todayStr);
+    if (!(p.holdings > 0)) return false;
+    return isReached(t.kind, Number(t.value), {
+      priceUsd: Number(a.price_usd) > 0 ? Number(a.price_usd) : null,
+      profitPctUsd: activeProfitPctUsd(p.active),
+    });
+  });
+  if (reachedTargets.length > 0) {
+    const names = [...new Set(reachedTargets.map((t) => assets.find((a) => a.id === t.asset_id)?.name ?? ""))];
+    const stops = reachedTargets.some((t) => isStopLoss(t.kind));
+    attention.push({
+      key: "sell",
+      icon: <Coins />,
+      text: `${names.slice(0, 2).join("، ")}${names.length > 2 ? " و …" : ""} به ${stops ? "هدف یا حد ضرر" : "هدف فروش"} رسید`,
+      href: `/assets/${reachedTargets[0]!.asset_id}`,
+      tone: stops ? "negative" : "warning",
+    });
+  }
   if (overdue.length > 0)
     attention.push({
       key: "overdue",

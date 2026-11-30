@@ -12,6 +12,9 @@ import { formatTelegramMoney } from '@/features/notifications/telegram/utils/for
 import { isPushConfigured, sendPushToUser } from '@/features/notifications/push/send-push';
 import { isOn, type NotifKey } from '@/features/notifications/utils/notification-prefs';
 import { processCategoryCapAlertsForUser } from '@/features/categories/services/category-cap-alerts';
+import { loadBook } from '@/features/mcp/book';
+import { computeAssetPnl } from '@/features/reports/utils/asset-pnl';
+import { activeProfitPctUsd, decide, formatCurrent, formatTargetValue, isStopLoss, SELL_KIND_LABEL, type SellTarget } from '@/features/sell-targets/utils/sell-targets';
 
 const TEHRAN = 'Asia/Tehran';
 const fa = (n: number) => n.toLocaleString('fa-IR');
@@ -160,4 +163,60 @@ export async function processPushOnlyCapAlerts(): Promise<number> {
     }
   }
   return sent;
+}
+
+/**
+ * Sell targets (dollar only). Run after a price refresh (10:00 and 23:00).
+ * A reached target warns once and is disarmed; it arms again when the value
+ * moves 3% back (see sell-targets utils).
+ */
+export async function processSellTargets(): Promise<{ sent: number; errors: string[] }> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.from('asset_sell_targets').select('*');
+  if (error) return { sent: 0, errors: [`sell_targets:${error.message}`] };
+  const targets = (data ?? []) as SellTarget[];
+  const byUser = new Map<string, SellTarget[]>();
+  for (const t of targets) byUser.set(t.user_id, [...(byUser.get(t.user_id) ?? []), t]);
+  if (byUser.size === 0) return { sent: 0, errors: [] };
+  const users = await loadUsers([...byUser.keys()]);
+  const todayStr = formatJalaali(todayJalaaliInTimezone(TEHRAN));
+  const errors: string[] = [];
+  let sent = 0;
+  for (const [userId, list] of byUser) {
+    try {
+      const book = await loadBook(userId);
+      const ctx = users.get(userId);
+      for (const t of list) {
+        const asset = book.assets.find((a) => a.id === t.asset_id);
+        if (!asset) continue; // archived or deleted
+        const pnl = computeAssetPnl(asset, book.transactions, book.dailyPrices, book.usdRate, todayStr);
+        const market = {
+          priceUsd: Number(asset.price_usd) > 0 ? Number(asset.price_usd) : null,
+          profitPctUsd: activeProfitPctUsd(pnl.active),
+        };
+        const action = decide(t, market, pnl.holdings);
+        if (action === 'rearm') {
+          await admin.from('asset_sell_targets').update({ armed: true, updated_at: new Date().toISOString() }).eq('id', t.id);
+          continue;
+        }
+        if (action !== 'warn') continue;
+        await admin.from('asset_sell_targets').update({ armed: false, triggered_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', t.id);
+        if (!ctx) continue;
+        const stop = isStopLoss(t.kind);
+        const profit = market.profitPctUsd != null ? ` · سود فعال دلاری: ${formatCurrent('profit_pct', market)}` : '';
+        const head = stop ? `${asset.name} به حد ضرر رسید` : `${asset.name} به هدف فروش رسید`;
+        const line = `${SELL_KIND_LABEL[t.kind]} ${formatTargetValue(t.kind, Number(t.value))} · الان ${formatCurrent(t.kind, market)}${t.kind === 'profit_pct' || t.kind === 'loss_pct' ? '' : profit}`;
+        sent += await deliver(userId, ctx, 'sell_target', {
+          telegram: `${stop ? '⚠️' : '🎯'} ${head}\n${line}${t.note ? `\n${t.note}` : ''}`,
+          title: head,
+          body: line,
+          url: `/assets/${asset.id}`,
+          tag: `sell:${t.id}`,
+        });
+      }
+    } catch (e) {
+      errors.push(`${userId}:${(e as Error).message}`);
+    }
+  }
+  return { sent, errors };
 }

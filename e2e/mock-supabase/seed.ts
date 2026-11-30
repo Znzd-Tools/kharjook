@@ -96,6 +96,7 @@ export function buildSeed(): Record<string, Record<string, unknown>[]> {
     ],
     // دلار: 300 held, 200 in the exchange → 100 unplaced (Home shows it).
     asset_place_holdings: [{ id: 'aph-1', user_id: 'u1', asset_id: 'usd', place_id: 'pl-ex', quantity: 200, updated_at: now }],
+    asset_sell_targets: [],
     mcp_audit: [],
     wallet_savings_pots: [],
     price_sources: [],

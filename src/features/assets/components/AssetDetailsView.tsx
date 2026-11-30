@@ -24,6 +24,7 @@ import {
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Coins, Pencil, Plus, Trash2 } from '@/design-system/icons';
 import { useSafeBack } from '@/shared/hooks/use-safe-back';
 import { AssetPlacesSection } from '@/features/asset-places/components/AssetPlacesSection';
+import { SellTargetsSection } from '@/features/sell-targets/components/SellTargetsSection';
 import { supabase } from '@/shared/lib/supabase/client';
 import { useData, useUI } from '@/features/portfolio/PortfolioProvider';
 import { calculateAssetStats } from '@/shared/utils/calculate-asset-stats';
@@ -354,6 +355,8 @@ export function AssetDetailsView({ assetId }: AssetDetailsViewProps) {
             }
           />
         </div>
+
+        <SellTargetsSection asset={asset} pnl={pnl} />
 
         <AssetPlacesSection asset={asset} />
 

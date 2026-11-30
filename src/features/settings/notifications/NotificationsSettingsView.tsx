@@ -25,7 +25,7 @@ import {
   toast,
   useConfirm,
 } from '@/design-system';
-import { Bell, CalendarDays, Coins, FileText, Landmark, Percent, Receipt, TrendingUp, Zap } from '@/design-system/icons';
+import { Bell, CalendarDays, Coins, FileText, Landmark, Percent, Receipt, Target, TrendingUp, Zap } from '@/design-system/icons';
 import { useSafeBack } from '@/shared/hooks/use-safe-back';
 import type { NotifChannel, NotifKey } from '@/features/notifications/utils/notification-prefs';
 import { useDevicePush } from './use-device-push';
@@ -86,6 +86,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
   {
     title: 'گزارش و قیمت',
     items: [
+      { key: 'sell_target', title: 'هدف فروش و حد ضرر', when: '۱۰:۰۰ و ۲۳:۰۰', about: 'وقتی یک دارایی به هدف فروش دلاری یا حد ضرر دلاری‌ات برسد. فقط یک بار، تا قیمت دوباره ۳٪ دور شود.', icon: <Target />, tone: 'mint' },
       { key: 'price_update', title: 'به‌روزرسانی قیمت‌ها', when: '۱۰:۰۰', about: 'وقتی به‌روزرسانی روزانه قیمت‌ها تمام شد، با نرخ دلار.', icon: <Coins />, tone: 'lemon' },
       { key: 'report', title: 'گزارش دوره‌ای', when: '۱۰:۰۰', about: 'خلاصه درآمد، هزینه و ارزش سبد. متن بلند است، فقط در تلگرام.', icon: <TrendingUp />, tone: 'sky', telegramOnly: true },
     ],

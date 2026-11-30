@@ -13,6 +13,7 @@ export type NotifKey =
   | 'price_update'
   | 'expense_alert'
   | 'cap_alert'
+  | 'sell_target'
   | 'report';
 
 export type NotifChannels = Partial<Record<NotifKey, Partial<Record<NotifChannel, boolean>>>>;
@@ -28,6 +29,8 @@ export const NOTIF_DEFAULTS: Record<NotifKey, Record<NotifChannel, boolean>> = {
   expense_alert: { telegram: false, push: false },
   /** Category monthly cap reached 80% / 100%. */
   cap_alert: { telegram: true, push: true },
+  /** An asset reached a dollar sell target or stop loss. */
+  sell_target: { telegram: true, push: true },
   /** Daily / weekly summary (Telegram only: long text). */
   report: { telegram: false, push: false },
 };

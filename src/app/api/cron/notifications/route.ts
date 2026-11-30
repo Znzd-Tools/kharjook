@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { processScheduledNotifications } from '@/features/notifications/services/dispatch-notifications';
 import { processPushReminders } from '@/features/notifications/push/send-push';
-import { processPushOnlyCapAlerts } from '@/features/notifications/services/notification-center';
+import { processPushOnlyCapAlerts, processSellTargets } from '@/features/notifications/services/notification-center';
 import { verifyCronSecret } from '@/features/notifications/api/auth-helpers';
 
 export const runtime = 'nodejs';
@@ -10,7 +10,7 @@ export const maxDuration = 60;
 /**
  * Daily jobs (Vercel cron, Tehran time):
  *  - 10:00 (default): due today + "N days before" (Telegram + push), reports,
- *    caps, price refresh (+ "prices updated").
+ *    caps, price refresh (+ "prices updated"), dollar sell targets.
  *  The 23:00 expense reminder is /api/cron/evening.
  */
 export async function GET(request: Request) {
@@ -23,7 +23,9 @@ export async function GET(request: Request) {
     // Web Push runs after Telegram and only when VAPID keys are set.
     const push = await processPushReminders();
     await processPushOnlyCapAlerts().catch((e) => push.errors.push(`push-caps:${(e as Error).message}`));
-    return NextResponse.json({ ok: true, ...result, pushRemindersSent: push.sent, errors: [...result.errors, ...push.errors] });
+    // Prices were refreshed above: check dollar sell targets.
+    const sell = await processSellTargets();
+    return NextResponse.json({ ok: true, ...result, pushRemindersSent: push.sent, sellTargetsSent: sell.sent, errors: [...result.errors, ...push.errors, ...sell.errors] });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ error: 'Cron failed' }, { status: 500 });
