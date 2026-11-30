@@ -10,6 +10,7 @@
  */
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useAllTags } from '@/features/transactions/components/TagPicker';
 import {
   Amount,
   Avatar,
@@ -94,6 +95,7 @@ export function LedgerV2() {
   const router = useRouter();
   const { transactions, wallets, assets, archivedWallets, archivedAssets, persons, categories, isLoadingData, transactionsFullyLoaded } = useData();
   const actions = useTransactionActions();
+  const allTags = useAllTags();
   const queued = useQueuedCount();
 
   // Filters can come from the URL (search, report drill-down).
@@ -104,6 +106,7 @@ export function LedgerV2() {
   const [period, setPeriod] = useState<PeriodFilter>(params.get('from') || params.get('to') ? 'custom' : params.get('category') ? 'all' : 'month');
   const [walletId, setWalletId] = useState<string | null>(params.get('wallet'));
   const [categoryId, setCategoryId] = useState<string | null>(params.get('category'));
+  const [tag, setTag] = useState<string | null>(params.get('tag'));
   const [walletPicker, setWalletPicker] = useState(false);
   const [rangeOpen, setRangeOpen] = useState(false);
   const today = useMemo(() => formatJalaali(todayJalaali()), []);
@@ -157,25 +160,26 @@ export function LedgerV2() {
     const inRange = (d: string) => (!range.from || d >= range.from) && (!range.to || d <= range.to);
     const touchesWallet = (t: Transaction) => !walletId || t.source_wallet_id === walletId || t.target_wallet_id === walletId;
     const inCategory = (t: Transaction) => !categoryIds || (t.category_id != null && categoryIds.has(t.category_id));
+    const hasTag = (t: Transaction) => !tag || (t.tags ?? []).includes(tag);
     const convertIds = transactionIdsInConvertGroups(transactions);
     const singles: Item[] = transactions
       .filter((t) => !convertIds.has(t.id))
       .filter((t) => type === 'ALL' || t.type === type)
-      .filter((t) => inRange(t.date_string) && touchesWallet(t) && inCategory(t))
+      .filter((t) => inRange(t.date_string) && touchesWallet(t) && inCategory(t) && hasTag(t))
       .filter((t) => transactionMatchesSearch(t, query, lookup))
       .map((t) => ({ kind: 'single', key: t.id, date: t.date_string, created: t.created_at, tx: t, view: describeTransaction(t, lookup) }));
     const converts: Item[] = groupConvertTransactions(transactions)
       .filter(() => type === 'ALL' || type === 'BUY' || type === 'SELL')
-      .filter((g) => !categoryIds && inRange(g.sell.date_string) && (touchesWallet(g.sell) || touchesWallet(g.buy)))
+      .filter((g) => !categoryIds && !tag && inRange(g.sell.date_string) && (touchesWallet(g.sell) || touchesWallet(g.buy)))
       .filter((g) => !query.trim() || `${g.sell.note ?? ''} ${g.buy.note ?? ''}`.includes(query.trim()) || transactionMatchesSearch(g.sell, query, lookup) || transactionMatchesSearch(g.buy, query, lookup))
       .map((g) => ({ kind: 'convert', key: `c:${g.operationId}`, date: g.sell.date_string, created: g.sell.created_at, group: g }));
     return [...singles, ...converts].sort((a, b) => b.date.localeCompare(a.date) || b.created.localeCompare(a.created));
-  }, [transactions, type, range, walletId, query, lookup, categoryIds]);
+  }, [transactions, type, range, walletId, query, lookup, categoryIds, tag]);
 
   const rowsOf = (it: Item): Transaction[] => (it.kind === 'single' ? [it.tx] : [it.group.sell, it.group.buy]);
   const summary = useMemo(() => netToman(items.flatMap(rowsOf)), [items]);
 
-  const filterKey = [type, period, walletId, query, customFrom, customTo, categoryId].join('|');
+  const filterKey = [type, period, walletId, query, customFrom, customTo, categoryId, tag].join('|');
   const visible = paging.key === filterKey ? paging.count : PAGE;
   const setVisible = (update: (v: number) => number) => setPaging({ key: filterKey, count: update(visible) });
   const filterKeyRef = useRef(filterKey);
@@ -270,6 +274,16 @@ export function LedgerV2() {
           </Chip>
         </ChipGroup>
       </div>
+
+      {allTags.length > 0 && (
+        <ChipGroup aria-label="برچسب" value={tag ? [tag] : []} onValueChange={(v) => setTag(v.find((x) => x !== tag) ?? null)}>
+          {allTags.map((t) => (
+            <Chip key={t} value={t}>
+              #{t}
+            </Chip>
+          ))}
+        </ChipGroup>
+      )}
 
       {categoryName && (
         <div className="flex">

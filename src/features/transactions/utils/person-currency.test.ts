@@ -16,6 +16,7 @@ const f = (o: Partial<FormState>): FormState => ({
   type: 'TRANSFER',
   date: '1405/08/20',
   note: '',
+  tags: [],
   categoryId: null,
   sourceKind: 'wallet',
   sourceId: 'w-usd',

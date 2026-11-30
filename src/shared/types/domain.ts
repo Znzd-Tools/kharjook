@@ -294,6 +294,8 @@ export interface Transaction {
   amount_usd_at_time: number | null;
   /** Links paired rows (e.g. convert SELL + BUY). */
   operation_id?: string | null;
+  /** Free tags: for whom / which project (e.g. سپیده، عروسی). */
+  tags?: string[] | null;
 }
 
 export interface Loan {

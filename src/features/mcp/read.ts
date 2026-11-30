@@ -160,7 +160,7 @@ export function getGoals(book: Book) {
 
 export function listTransactions(
   book: Book,
-  f: { from?: string; to?: string; type?: string; category_id?: string; wallet_id?: string; asset_id?: string; text?: string; limit?: number }
+  f: { from?: string; to?: string; type?: string; category_id?: string; wallet_id?: string; asset_id?: string; tag?: string; text?: string; limit?: number }
 ) {
   const lookup = { wallets: book.wallets, assets: book.assets, persons: book.persons, categories: book.categories };
   const rows = book.transactions
@@ -169,6 +169,7 @@ export function listTransactions(
     .filter((t) => !f.category_id || t.category_id === f.category_id)
     .filter((t) => !f.wallet_id || t.source_wallet_id === f.wallet_id || t.target_wallet_id === f.wallet_id)
     .filter((t) => !f.asset_id || t.source_asset_id === f.asset_id || t.target_asset_id === f.asset_id)
+    .filter((t) => !f.tag || (t.tags ?? []).includes(f.tag))
     .filter((t) => !f.text || (t.note ?? '').includes(f.text) || describeTransaction(t, lookup).title.includes(f.text))
     .sort((a, b) => norm(b.date_string).localeCompare(norm(a.date_string)) || b.created_at.localeCompare(a.created_at));
   const limit = Math.min(f.limit ?? 50, 300);
@@ -186,6 +187,7 @@ export function listTransactions(
         unit: typeof d.unit === 'string' ? d.unit : d.unit.asset,
         toman_at_time: t.amount_toman_at_time,
         category: d.categoryName,
+        tags: t.tags ?? [],
         note: t.note,
       };
     }),

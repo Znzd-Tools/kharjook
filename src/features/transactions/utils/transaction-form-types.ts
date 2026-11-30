@@ -19,6 +19,8 @@ export type FormState = {
   usdRate: string;
   categoryId: string | null;
   note: string;
+  /** Tags (for whom / which project). */
+  tags: string[];
 };
 
 /**

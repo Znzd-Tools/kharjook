@@ -93,6 +93,7 @@ export function buildInitialForm(
       usdRate: tx.usd_rate != null ? String(tx.usd_rate) : String(usdRate),
       categoryId: tx.category_id,
       note: tx.note ?? '',
+      tags: tx.tags ?? [],
     };
   }
 
@@ -110,6 +111,7 @@ export function buildInitialForm(
     usdRate: String(usdRate),
     categoryId: null,
     note: '',
+    tags: [],
   };
 
   if (defaults.assetId) {
@@ -521,6 +523,7 @@ export function buildPayload(
     type: form.type,
     date_string: form.date,
     note: form.note || null,
+    tags: normalizeTags(form.tags),
     source_wallet_id: null,
     source_asset_id: null,
     source_person_id: null,
@@ -710,4 +713,14 @@ export function usdRateAfterDateChange(
   if (!untouched) return prev.usdRate;
   const next = suggest(nextDate);
   return next > 0 ? canonicalNumber(next) : prev.usdRate;
+}
+
+/** Clean tags: trimmed, no leading #, no empty or repeated ones. */
+export function normalizeTags(tags: readonly string[] | null | undefined): string[] {
+  const out: string[] = [];
+  for (const t of tags ?? []) {
+    const v = String(t).trim().replace(/^#+/, '').trim();
+    if (v && !out.includes(v)) out.push(v);
+  }
+  return out;
 }

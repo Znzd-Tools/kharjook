@@ -47,6 +47,7 @@ import { fireExpenseAlert } from '@/features/notifications/client/fire-expense-a
 import { EndpointSheetPicker, type EndpointKind } from '@/features/transactions/components/EndpointSheetPicker';
 import { ConvertTransactionForm } from '@/features/transactions/components/ConvertTransactionForm';
 import { useTransactionRow } from '@/features/transactions/hooks/use-transaction-row';
+import { TagPicker } from '@/features/transactions/components/TagPicker';
 import { assetDecimals, formatAssetAmount } from '@/shared/utils/format-asset-amount';
 import { useTradeSnapshots } from '@/features/transactions/hooks/use-trade-snapshots';
 import { useTransactionActions } from '@/features/transactions/hooks/use-transaction-actions';
@@ -275,6 +276,7 @@ export function AddTransactionV2(props: AddTransactionV2Props) {
       ...buildInitialForm(undefined, { ...prefill, defaultType: mode }, usdRate),
       date: prev.date,
       note: prev.note,
+      tags: prev.tags,
     }));
   }
 
@@ -459,7 +461,7 @@ export function AddTransactionV2(props: AddTransactionV2Props) {
       : [];
 
   const dateObj = parseJalaali(form.date);
-  const summary = [dateObj ? formatJalaaliHuman(dateObj) : form.date, form.note ? form.note.slice(0, 24) : 'بدون یادداشت'].join(' · ');
+  const summary = [dateObj ? formatJalaaliHuman(dateObj) : form.date, form.note ? form.note.slice(0, 24) : 'بدون یادداشت', ...form.tags.map((t) => `#${t}`)].join(' · ');
 
   const priceRequiredVisible = row.pricing.needsPrice && (type === 'BUY' || type === 'SELL' || !(unitPrice > 0));
   // Wallet/person on both sides with the same currency: the target mirrors
@@ -760,6 +762,9 @@ export function AddTransactionV2(props: AddTransactionV2Props) {
                   </Field>
                   <Field label="یادداشت" labelEnd="اختیاری">
                     <Textarea value={form.note} maxLength={500} onChange={(e) => row.updateField('note', e.target.value)} placeholder="مثلاً ناهار با تیم" />
+                  </Field>
+                  <Field label="برچسب" labelEnd="اختیاری" hint="برای کی یا کدام پروژه؛ مثلاً سپیده یا عروسی.">
+                    <TagPicker value={form.tags} onChange={(tags) => row.updateField('tags', tags)} />
                   </Field>
                   {row.pricing.needsPrice && !priceRequiredVisible && (
                     <Field label={row.pricing.priceLabel}>

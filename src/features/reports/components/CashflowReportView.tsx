@@ -14,6 +14,7 @@ import {
   type Period,
 } from '@/shared/utils/period';
 import { PeriodNavHeader } from '@/features/reports/components/PeriodNavHeader';
+import { useAllTags } from '@/features/transactions/components/TagPicker';
 import { ReportExportButton } from '@/features/reports/components/ReportExportButton';
 import {
   buildCashflowCsv,
@@ -44,6 +45,8 @@ export function CashflowReportView() {
   );
   const tab: Tab = (searchParams.get('tab') === 'income' ? 'income' : 'expense');
   const walletId = searchParams.get('wallet') || null;
+  const tag = searchParams.get('tag') || null;
+  const allTags = useAllTags();
 
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
@@ -63,22 +66,23 @@ export function CashflowReportView() {
   };
   const setTab = (t: Tab) => pushParams({ tab: t });
   const setWallet = (w: string | null) => pushParams({ wallet: w });
+  const setTag = (t: string | null) => pushParams({ tag: t });
 
   const incomeRollup = useMemo(
     () =>
       rollupCategories({
         transactions, categories, wallets,
-        period, kind: 'income', walletId, currencyMode,
+        period, kind: 'income', walletId, currencyMode, tag,
       }),
-    [transactions, categories, wallets, period, walletId, currencyMode]
+    [transactions, categories, wallets, period, walletId, currencyMode, tag]
   );
   const expenseRollup = useMemo(
     () =>
       rollupCategories({
         transactions, categories, wallets,
-        period, kind: 'expense', walletId, currencyMode,
+        period, kind: 'expense', walletId, currencyMode, tag,
       }),
-    [transactions, categories, wallets, period, walletId, currencyMode]
+    [transactions, categories, wallets, period, walletId, currencyMode, tag]
   );
 
   const active = tab === 'income' ? incomeRollup : expenseRollup;
@@ -96,14 +100,14 @@ export function CashflowReportView() {
   // Heatmap: one cell per day, for a week or a month only.
   const heat = useMemo<HeatDay[] | null>(() => {
     if (period.kind !== 'month' && period.kind !== 'week') return null;
-    const byDay = dailyCashflow({ transactions, period, kind: tab, walletId, currencyMode });
+    const byDay = dailyCashflow({ transactions, period, kind: tab, walletId, currencyMode, tag });
     const out: HeatDay[] = [];
     for (let d = period.start; cmpJalaali(d, period.end) <= 0; d = addDays(d, 1)) {
       const key = formatJalaali(d);
       out.push({ key, day: d.jd, weekday: jalaaliWeekday(d), value: byDay.get(key) ?? 0, label: formatJalaaliHuman(d) });
     }
     return out;
-  }, [transactions, period, tab, walletId, currencyMode]);
+  }, [transactions, period, tab, walletId, currencyMode, tag]);
 
   const exportCsv = () => {
     const walletLabel =
@@ -150,6 +154,17 @@ export function CashflowReportView() {
           {wallets.map((w) => (
             <Chip key={w.id} value={w.id}>
               {w.name}
+            </Chip>
+          ))}
+        </ChipGroup>
+      )}
+
+      {allTags.length > 0 && (
+        <ChipGroup aria-label="برچسب" value={[tag ?? '__all']} onValueChange={(v) => v[0] && setTag(v[0] === '__all' ? null : v[0])}>
+          <Chip value="__all">همه برچسب‌ها</Chip>
+          {allTags.map((t) => (
+            <Chip key={t} value={t}>
+              #{t}
             </Chip>
           ))}
         </ChipGroup>

@@ -78,6 +78,8 @@ export interface RollupInput {
   /** `null` = app-wide. Wallet-scoped views exclude asset-endpoint rows. */
   walletId: string | null;
   currencyMode: CurrencyMode;
+  /** Only transactions with this tag (null/undefined = all). */
+  tag?: string | null;
 }
 
 /**
@@ -136,7 +138,7 @@ function reachableCategoryIds(categories: Category[], kind: CashflowKind): Set<s
 }
 
 export function rollupCategories(input: RollupInput): RollupResult {
-  const { transactions, categories, period, kind, walletId, currencyMode } = input;
+  const { transactions, categories, period, kind, walletId, currencyMode, tag } = input;
 
   // 0) Categories reachable from a root of this kind (cycle-safe). Only these
   //    appear in the tree, so only these may hold totals.
@@ -152,6 +154,7 @@ export function rollupCategories(input: RollupInput): RollupResult {
   for (const tx of transactions) {
     if (tx.type !== targetType) continue;
     if (!isInPeriod(tx.date_string, period)) continue;
+    if (tag && !(tx.tags ?? []).includes(tag)) continue;
 
     const { value, walletId: txWalletId, isAsset } = txCashflow(tx, kind, currencyMode);
 
@@ -271,12 +274,13 @@ export function rollupCategories(input: RollupInput): RollupResult {
  * unpriced rows skipped). Keys are Jalali "YYYY/MM/DD".
  */
 export function dailyCashflow(input: Omit<RollupInput, 'categories' | 'wallets'>): Map<string, number> {
-  const { transactions, period, kind, walletId, currencyMode } = input;
+  const { transactions, period, kind, walletId, currencyMode, tag } = input;
   const targetType = kind === 'income' ? 'INCOME' : 'EXPENSE';
   const out = new Map<string, number>();
   for (const tx of transactions) {
     if (tx.type !== targetType) continue;
     if (!isInPeriod(tx.date_string, period)) continue;
+    if (tag && !(tx.tags ?? []).includes(tag)) continue;
     const { value, walletId: txWalletId, isAsset } = txCashflow(tx, kind, currencyMode);
     if (walletId && (isAsset || txWalletId !== walletId)) continue;
     if (value == null || !Number.isFinite(value) || value <= 0) continue;

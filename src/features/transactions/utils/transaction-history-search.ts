@@ -51,6 +51,7 @@ function buildTransactionHaystack(tx: Transaction, lookup: TransactionHistoryLoo
     assetName(lookup, tx.target_asset_id),
     assetName(lookup, tx.asset_id),
     categoryName(lookup, tx.category_id),
+    ...(tx.tags ?? []).map((t) => `#${t} ${t}`),
   ];
   pushAmount(parts, tx.source_amount);
   pushAmount(parts, tx.target_amount);

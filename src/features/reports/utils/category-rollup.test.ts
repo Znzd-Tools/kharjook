@@ -70,3 +70,17 @@ describe('dailyCashflow', () => {
     expect(m.get('1403/01/02')).toBe(7);
   });
 });
+
+describe('tag filter', () => {
+  const tagged = (category_id: string, toman: number, tags: string[]) =>
+    makeTx({ type: 'EXPENSE', category_id, amount_toman_at_time: toman, source_wallet_id: 'w1', tags });
+  it('rollup and daily totals count only the tag', () => {
+    const transactions = [tagged('food', 100, ['سپیده']), tagged('food', 50, []), tagged('food', 7, ['عروسی', 'سپیده'])];
+    const r = rollupCategories({ transactions, categories: [cat('food', null)], wallets: [], period, kind: 'expense', walletId: null, currencyMode: 'TOMAN', tag: 'سپیده' });
+    expect(r.total).toBe(107);
+    const all = rollupCategories({ transactions, categories: [cat('food', null)], wallets: [], period, kind: 'expense', walletId: null, currencyMode: 'TOMAN' });
+    expect(all.total).toBe(157);
+    const d = dailyCashflow({ transactions, period, kind: 'expense', walletId: null, currencyMode: 'TOMAN', tag: 'عروسی' });
+    expect([...d.values()].reduce((s, v) => s + v, 0)).toBe(7);
+  });
+});

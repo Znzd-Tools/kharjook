@@ -31,6 +31,7 @@ const txFields = {
   price_toman: z.number().positive().optional().describe('BUY/SELL: unit price in Toman.'),
   category_id: z.string().nullable().optional(),
   note: z.string().max(500).nullable().optional(),
+  tags: z.array(z.string().max(30)).max(10).optional().describe('Tags: for whom / which project (e.g. سپیده، عروسی). On edit this replaces the list.'),
 };
 
 const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const;
@@ -89,6 +90,7 @@ export function createKharjookServer(userId: string) {
       category_id: z.string().optional(),
       wallet_id: z.string().optional(),
       asset_id: z.string().optional(),
+      tag: z.string().optional().describe('Only transactions with this tag'),
       text: z.string().optional().describe('Text in the note or title'),
       limit: z.number().int().min(1).max(300).optional(),
     },

@@ -6,6 +6,7 @@
     "type": "EXPENSE",
     "date_string": "1405/08/17",
     "note": null,
+    "tags": [],
     "source_wallet_id": null,
     "source_asset_id": "gold",
     "source_person_id": null,

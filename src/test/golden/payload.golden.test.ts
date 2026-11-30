@@ -10,7 +10,7 @@ import { PINNED_NOW, USD_RATE, currencyRates, persons, transactions, wallets } f
 
 const form = (p: Partial<FormState> & Pick<FormState, 'type'>): FormState => ({
   date: '1405/08/17', sourceKind: null, sourceId: null, targetKind: null, targetId: null,
-  sourceAmount: '', targetAmount: '', priceToman: '', usdRate: String(USD_RATE), categoryId: null, note: '',
+  sourceAmount: '', targetAmount: '', priceToman: '', usdRate: String(USD_RATE), categoryId: null, note: '', tags: [],
   ...p,
 });
 

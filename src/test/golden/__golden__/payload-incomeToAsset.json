@@ -6,6 +6,7 @@
     "type": "INCOME",
     "date_string": "1405/08/17",
     "note": null,
+    "tags": [],
     "source_wallet_id": null,
     "source_asset_id": null,
     "source_person_id": null,

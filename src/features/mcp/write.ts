@@ -9,13 +9,7 @@ import { createSupabaseAdminClient } from '@/shared/lib/supabase/admin';
 import type { Goal, GoalScope, GoalTargetKind, Transaction, TransactionType } from '@/shared/types/domain';
 import { formatJalaali, parseJalaali, todayJalaali } from '@/shared/utils/jalali';
 import type { FormState } from '@/features/transactions/utils/transaction-form-types';
-import {
-  buildInitialForm,
-  buildPayload,
-  recomputeMoneySide,
-  validateForm,
-  validateSourceFunds,
-} from '@/features/transactions/utils/transaction-form-logic';
+import { buildInitialForm, buildPayload, recomputeMoneySide, validateForm, validateSourceFunds, normalizeTags } from '@/features/transactions/utils/transaction-form-logic';
 import { notifyExpenseTransactions } from '@/features/notifications/services/notify-expense-transaction';
 import { validateGoalSet } from '@/features/goals/utils/goal-validation';
 import { settleCheck } from '@/features/deadlines/services/settle-check';
@@ -52,6 +46,8 @@ export interface TxInput {
   price_toman?: number;
   category_id?: string | null;
   note?: string | null;
+  /** Tags (for whom / which project); replaces the list on edit. */
+  tags?: string[];
 }
 
 function formFrom(book: Book, input: TxInput, base?: FormState): FormState | string {
@@ -67,6 +63,7 @@ function formFrom(book: Book, input: TxInput, base?: FormState): FormState | str
     f.categoryId = input.category_id;
   }
   if (input.note !== undefined) f.note = input.note ?? '';
+  if (input.tags !== undefined) f.tags = normalizeTags(input.tags);
   const n = (v: number | undefined) => (v === undefined ? undefined : String(v));
   switch (input.type) {
     case 'EXPENSE':

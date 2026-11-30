@@ -46,7 +46,14 @@ function endpoint(tx: Transaction, side: 'source' | 'target', l: Lookup) {
 
 const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ');
 
+/** Row view of a transaction; its tags (if any) end the subtitle as #tag. */
 export function describeTransaction(tx: Transaction, l: Lookup): TransactionRowView {
+  const view = describeInner(tx, l);
+  const tags = (tx.tags ?? []).filter(Boolean);
+  return tags.length ? { ...view, subtitle: join(view.subtitle, tags.map((t) => `#${t}`).join(' ')) } : view;
+}
+
+function describeInner(tx: Transaction, l: Lookup): TransactionRowView {
   const category = tx.category_id ? l.categories.find((c) => c.id === tx.category_id) : undefined;
   const src = endpoint(tx, 'source', l);
   const dst = endpoint(tx, 'target', l);
