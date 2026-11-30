@@ -24,6 +24,7 @@ import {
   Download,
   Wallet,
   Archive,
+  Landmark,
 } from "@/design-system/icons";
 import { useAuth, useUI } from "@/features/portfolio/PortfolioProvider";
 import { haptic } from "@/shared/utils/haptics";
@@ -41,6 +42,7 @@ const MENU_ICON: Record<MenuLink["icon"], React.ReactNode> = {
   wallet: <Wallet />,
   chart: <BarChart3 />,
   archive: <Archive />,
+  place: <Landmark />,
 };
 
 /** Header for tab root screens: title, sub navigation and one ⋯ menu. */

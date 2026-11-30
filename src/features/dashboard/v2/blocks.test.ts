@@ -16,7 +16,18 @@ describe('dashboard layout', () => {
     expect(l.order[l.order.indexOf('attention') + 1]).toBe('places');
   });
   it('moves a block up and down within bounds', () => {
-    expect(moveBlock(DEFAULT_LAYOUT, 'attention', -1).order.slice(0, 2)).toEqual(['attention', 'hero']);
+    expect(moveBlock(DEFAULT_LAYOUT, 'shortcuts', -1).order.slice(0, 2)).toEqual(['shortcuts', 'hero']);
     expect(moveBlock(DEFAULT_LAYOUT, 'hero', -1)).toBe(DEFAULT_LAYOUT);
+  });
+  it('shortcuts: default when missing, only known keys, no repeats, max 8', () => {
+    expect(normalizeLayout({ order: [], hidden: [] }).shortcuts).toHaveLength(8);
+    expect(normalizeLayout({ shortcuts: ['goals', 'x', 'goals', 'places'] }).shortcuts).toEqual(['goals', 'places']);
+    const many = ['places', 'goals', 'calendar', 'debts', 'persons', 'cashflow', 'plan', 'prices', 'budget', 'pnl'];
+    expect(normalizeLayout({ shortcuts: many }).shortcuts).toHaveLength(8);
+    expect(normalizeLayout({ shortcuts: [] }).shortcuts).toEqual([]);
+  });
+  it('a stored layout without shortcuts gets the new block right after hero', () => {
+    const stored = BLOCKS.map((b) => b.key).filter((k) => k !== 'shortcuts');
+    expect(normalizeLayout({ order: stored, hidden: [] }).order.slice(0, 2)).toEqual(['hero', 'shortcuts']);
   });
 });

@@ -67,6 +67,8 @@ import { buildYearCashflowByMonth } from "@/features/dashboard/utils/year-cashfl
 import { RANGE_DAYS, heroTrend, trendChangePct, type TrendRange } from "@/features/dashboard/utils/hero-trend";
 import { useSnapshots } from "@/features/portfolio-history/components/NetWorthTrend";
 import { useSellTargets } from "@/features/sell-targets/hooks/use-sell-targets";
+import { useAssetPlaces } from "@/features/asset-places/hooks/use-asset-places";
+import { ShortcutsBlock } from "./ShortcutsBlock";
 import { activeProfitPctUsd, isReached, isStopLoss } from "@/features/sell-targets/utils/sell-targets";
 import { computeAssetPnl } from "@/features/reports/utils/asset-pnl";
 import {
@@ -159,6 +161,7 @@ export function HomeV2() {
   const [range, setRange] = useState<TrendRange>("1m");
   const snapshots = useSnapshots();
   const { targets: sellTargets } = useSellTargets();
+  const { placements } = useAssetPlaces();
   const [capFor, setCapFor] = useState<string | null>(null);
   const { pay, busyKey } = useSettleDeadline();
 
@@ -589,6 +592,18 @@ export function HomeV2() {
       ) : null,
 
     places: <UnplacedAssetsCard />,
+
+    shortcuts: (
+      <ShortcutsBlock
+        keys={layout.shortcuts}
+        onChange={(shortcuts) => save({ ...layout, shortcuts })}
+        badges={{
+          places: [...placements.values()].filter((p) => p.unplaced > 0 || p.over > 0).length,
+          deadlines: overdue.length,
+          calendar: overdue.length,
+        }}
+      />
+    ),
     pnl: <PortfolioPnlCard />,
 
     month: (
