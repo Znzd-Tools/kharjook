@@ -1,5 +1,7 @@
 'use client';
 
+import { TagPicker } from '@/features/transactions/components/TagPicker';
+import { normalizeTags } from '@/features/transactions/utils/transaction-form-logic';
 import { useRateHistories, usdRateOn } from '@/features/rates/hooks/use-rate-histories';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -39,6 +41,7 @@ type LoanFormState = {
   type: LoanType;
   denomination: LoanDenomination;
   categoryId: string | null;
+  tags: string[];
   currencyWalletId: string | null;
   assetId: string | null;
   totalAmount: string;
@@ -61,6 +64,7 @@ function initialState(): LoanFormState {
     type: 'expense',
     denomination: 'currency',
     categoryId: null,
+    tags: [],
     currencyWalletId: null,
     assetId: null,
     totalAmount: '',
@@ -116,6 +120,7 @@ export function LoanFormView({ loanId }: { loanId?: string }) {
           type: loan.type,
           denomination: loan.asset_id ? 'asset' : 'currency',
           categoryId: loan.category_id,
+          tags: loan.tags ?? [],
           currencyWalletId: null,
           assetId: loan.asset_id,
           totalAmount: loan.total_amount != null ? String(loan.total_amount) : '',
@@ -217,6 +222,7 @@ export function LoanFormView({ loanId }: { loanId?: string }) {
             title: form.title.trim(),
             description: form.description.trim() || null,
             reminder_days_before: normalizeReminderDaysBefore(form.reminderDaysBefore),
+            tags: normalizeTags(form.tags),
           })
           .eq('id', loanId);
         if (error) throw error;
@@ -269,6 +275,7 @@ export function LoanFormView({ loanId }: { loanId?: string }) {
         title: form.title.trim(),
         type: form.type,
         category_id: form.type === 'expense' ? form.categoryId : null,
+        tags: normalizeTags(form.tags),
         // ponytail: currency NOT NULL — IRT placeholder when asset-denominated
         currency: isAssetDenom ? ('IRT' as const) : baseWallet!.currency,
         asset_id: isAssetDenom ? form.assetId : null,
@@ -331,6 +338,7 @@ export function LoanFormView({ loanId }: { loanId?: string }) {
             type: 'INCOME',
             date_string: form.loanStartDate,
             note: `وام: ${form.title.trim()}`,
+            tags: normalizeTags(form.tags),
             source_wallet_id: null,
             source_asset_id: null,
             target_wallet_id: null,
@@ -361,6 +369,7 @@ export function LoanFormView({ loanId }: { loanId?: string }) {
               type: 'INCOME',
               date_string: form.loanStartDate,
               note: `وام: ${form.title.trim()}`,
+            tags: normalizeTags(form.tags),
               source_wallet_id: null,
               source_asset_id: null,
               target_wallet_id: incomeWallet.id,
@@ -490,6 +499,9 @@ export function LoanFormView({ loanId }: { loanId?: string }) {
             <PickerField title="دسته هزینه" disabled={isEdit} options={categoryOptions(categories, 'expense')} value={form.categoryId} onValueChange={(v) => set('categoryId', v)} />
           </Field>
         )}
+        <Field label="برچسب‌ها" hint="مثلاً سپیده یا عروسی. روی همه‌ی تراکنش‌های این وام می‌نشیند.">
+          <TagPicker value={form.tags} onChange={(tags) => set('tags', tags)} />
+        </Field>
         {form.type === 'loan' && (
           <>
             <Field label={form.denomination === 'asset' ? `مقدار کل وام${amountUnitLabel ? ` (${amountUnitLabel})` : ''}` : 'مبلغ کل وام'}>

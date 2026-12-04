@@ -162,6 +162,7 @@ export function ChecksHubView() {
       source_amount: payAmount,
       target_amount: null,
       category_id: settlementTarget.category_id,
+      tags: settlementTarget.tags ?? [],
       asset_id: null,
       amount: null,
       price_toman: wallet.currency === 'IRT' ? null : payRate,

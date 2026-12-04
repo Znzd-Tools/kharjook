@@ -92,6 +92,7 @@ export async function settleCheck(input: {
     source_amount: payAmount,
     target_amount: null,
     category_id: check.category_id,
+    tags: check.tags ?? [],
     asset_id: null,
     amount: null,
     price_toman: wallet.currency === 'IRT' ? null : payRate,

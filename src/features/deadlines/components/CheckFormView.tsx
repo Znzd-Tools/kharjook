@@ -1,5 +1,7 @@
 'use client';
 
+import { TagPicker } from '@/features/transactions/components/TagPicker';
+import { normalizeTags } from '@/features/transactions/utils/transaction-form-logic';
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AmountField, Button, Chip, ChipGroup, DateField, Field, Input, PickerField, Skeleton, Switch, Textarea, TopBar } from '@/design-system';
@@ -20,6 +22,7 @@ type CheckFormState = {
   amount: string;
   walletId: string | null;
   categoryId: string | null;
+  tags: string[];
   dueDate: string;
   note: string;
   reminderDaysBefore: number[];
@@ -35,6 +38,7 @@ function initialState(): CheckFormState {
     amount: '',
     walletId: null,
     categoryId: null,
+    tags: [],
     dueDate: formatJalaali(todayJalaali()),
     note: '',
     reminderDaysBefore: [2],
@@ -88,6 +92,7 @@ export function CheckFormView({ checkId }: { checkId?: string }) {
           amount: String(check.amount),
           walletId: check.wallet_id,
           categoryId: check.category_id,
+          tags: check.tags ?? [],
           dueDate: check.due_date_string,
           note: check.note ?? '',
           reminderDaysBefore: check.reminder_days_before ?? [2],
@@ -144,6 +149,7 @@ export function CheckFormView({ checkId }: { checkId?: string }) {
         due_date_string: form.dueDate,
         wallet_id: form.walletId,
         category_id: form.categoryId,
+        tags: normalizeTags(form.tags),
         note: form.note.trim() || null,
         reminder_days_before: normalizeReminderDaysBefore(form.reminderDaysBefore),
         is_guarantee: form.isGuarantee,
@@ -205,6 +211,9 @@ export function CheckFormView({ checkId }: { checkId?: string }) {
         </Field>
         <Field label="دسته هزینه">
           <PickerField title="دسته هزینه" options={categoryOptions(categories, 'expense')} value={form.categoryId} onValueChange={(v) => set('categoryId', v)} />
+        </Field>
+        <Field label="برچسب‌ها" hint="مثلاً سپیده یا عروسی. موقع پرداخت روی تراکنش می‌نشیند.">
+          <TagPicker value={form.tags} onChange={(tags) => set('tags', tags)} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="نام بانک">

@@ -1,5 +1,7 @@
 'use client';
 
+import { TagPicker } from '@/features/transactions/components/TagPicker';
+import { normalizeTags } from '@/features/transactions/utils/transaction-form-logic';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AmountField, Button, Chip, ChipGroup, DateField, Field, Input, PickerField, SegmentedControl, Skeleton, Textarea, TopBar } from '@/design-system';
@@ -29,6 +31,7 @@ type SubscriptionFormState = {
   amount: string;
   walletId: string | null;
   categoryId: string | null;
+  tags: string[];
   nextDueDate: string;
   intervalNumber: string;
   intervalPeriod: LoanIntervalPeriod;
@@ -42,6 +45,7 @@ function initialState(): SubscriptionFormState {
     amount: '',
     walletId: null,
     categoryId: null,
+    tags: [],
     nextDueDate: formatJalaali(todayJalaali()),
     intervalNumber: '1',
     intervalPeriod: 'month',
@@ -84,6 +88,7 @@ export function SubscriptionFormView({ subscriptionId }: { subscriptionId?: stri
           amount: String(row.amount),
           walletId: row.wallet_id,
           categoryId: row.category_id,
+          tags: row.tags ?? [],
           nextDueDate: row.next_due_date_string,
           intervalNumber: String(row.interval_number),
           intervalPeriod: row.interval_period,
@@ -144,6 +149,7 @@ export function SubscriptionFormView({ subscriptionId }: { subscriptionId?: stri
         next_due_date_string: form.nextDueDate,
         wallet_id: form.walletId,
         category_id: form.categoryId,
+        tags: normalizeTags(form.tags),
         reminder_days_before: normalizeReminderDaysBefore(form.reminderDaysBefore),
         note: form.note.trim() || null,
         updated_at: new Date().toISOString(),
@@ -210,6 +216,9 @@ export function SubscriptionFormView({ subscriptionId }: { subscriptionId?: stri
         </Field>
         <Field label="دسته هزینه">
           <PickerField title="دسته هزینه" options={categoryOptions(categories, 'expense')} value={form.categoryId} onValueChange={(v) => set('categoryId', v)} />
+        </Field>
+        <Field label="برچسب‌ها" hint="مثلاً سپیده یا عروسی. موقع پرداخت روی تراکنش می‌نشیند.">
+          <TagPicker value={form.tags} onChange={(tags) => set('tags', tags)} />
         </Field>
         <Field label="سررسید بعدی">
           <DateField value={form.nextDueDate} onValueChange={(v) => set('nextDueDate', v)} quickChips={false} />

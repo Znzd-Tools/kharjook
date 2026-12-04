@@ -142,6 +142,7 @@ export async function settleSubscription(input: {
     source_amount: payAmount,
     target_amount: null,
     category_id: subscription.category_id,
+    tags: subscription.tags ?? [],
     asset_id: null,
     amount: null,
     price_toman: wallet.currency === 'IRT' ? null : payRate,

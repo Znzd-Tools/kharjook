@@ -145,6 +145,8 @@ export interface Subscription {
   next_due_date_string: string;
   wallet_id: string | null;
   category_id: string | null;
+  /** Copied to the transaction when paid. */
+  tags?: string[];
   status: SubscriptionStatus;
   cancelled_at: string | null;
   reminder_days_before: number[];
@@ -303,6 +305,8 @@ export interface Loan {
   title: string;
   type: LoanType;
   category_id: string | null;
+  /** Copied to the transaction when paid. */
+  tags?: string[];
   currency: Currency;
   /**
    * When set, installment/total amounts are quantity in this asset's unit.
@@ -371,6 +375,8 @@ export interface Check {
   due_date_string: string;
   wallet_id: string | null;
   category_id: string | null;
+  /** Copied to the transaction when paid. */
+  tags?: string[];
   status: CheckStatus;
   /** Guarantee cheque (ضمانت): never a due payment. Missing = false. */
   is_guarantee?: boolean;
