@@ -22,13 +22,12 @@ export type NotificationReportInterval = 'daily' | 'weekly';
 export type NotificationDeliveryKind =
   | 'daily_report'
   | 'loan_reminder'
-  | 'expense_alert'
   | 'category_cap_alert'
   | 'push_reminder'
   | 'expense_reminder'
-  | 'price_update'
   | 'backup'
-  | 'monthly_review';
+  | 'monthly_review'
+  | 'spend_anomaly';
 /** asset = one asset; basket = a hand-picked set of assets (one % for all). */
 export type GoalScope = 'asset' | 'basket';
 export type GoalTargetKind = 'quantity' | 'allocation_percent';

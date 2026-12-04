@@ -26,7 +26,7 @@ One switch pair (telegram, push) per notification. Missing keys use defaults. Th
 
 ## Rules
 
-- Keys: due_today.check, due_today.installment, due_today.subscription, advance, expense_alert, cap_alert, expense_reminder, price_update, report.
+- Keys: due_today.check, due_today.installment, due_today.subscription, advance, cap_alert, spend_anomaly, expense_reminder, sell_target, backup, monthly_review, report.
 - Unknown keys and non-boolean values are dropped.
 - A switch that is off skips its send. It does not delete past deliveries.
 

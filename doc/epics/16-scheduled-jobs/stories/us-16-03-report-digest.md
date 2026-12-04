@@ -1,4 +1,4 @@
-# US-16-03 Send the scheduled cashflow and portfolio digest
+# US-16-03 Send the morning summary or the weekly report
 
 | Field | Value |
 | --- | --- |
@@ -14,7 +14,11 @@ As a user, I want an optional morning digest, so that I see cashflow and portfol
 
 ## Outcome
 
-When the report Telegram switch is on (US-15-05), one digest goes out on the daily or weekly schedule.
+When the report Telegram switch is on (US-15-05), one message goes out on the daily or weekly schedule.
+
+- **Daily = morning summary** (short, one line per topic): worth in toman/USD with the USD change since yesterday's snapshot, yesterday's expenses (count and total), this month's expense and income, unpaid cheques/installments/subscriptions in the next 7 days (count, total, nearest), and the result of the 10:00 price refresh (the separate "prices updated" message is removed). With the report push switch on, a one-line push goes too.
+- **Weekly** = the full report as before.
+- Formatter (pure, tested): `src/features/notifications/utils/morning-summary.ts`.
 
 ## Acceptance criteria
 

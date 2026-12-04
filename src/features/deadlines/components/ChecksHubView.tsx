@@ -25,7 +25,6 @@ import { FileText, MoreHorizontal, Plus } from '@/design-system/icons';
 import { DeadlineAmount } from '@/features/deadlines/v2/DeadlineAmount';
 import { useSafeBack } from '@/shared/hooks/use-safe-back';
 import { useAuth, useData, useUI } from '@/features/portfolio/PortfolioProvider';
-import { fireExpenseAlert } from '@/features/notifications/client/fire-expense-alert';
 import { supabase } from '@/shared/lib/supabase/client';
 import type { Check, CheckStatus, Transaction } from '@/shared/types/domain';
 import { formatJalaali, formatJalaaliHuman, parseJalaali, todayJalaali } from '@/shared/utils/jalali';
@@ -203,7 +202,6 @@ export function ChecksHubView() {
       }
 
       setTransactions((prev) => [createdTx, ...prev]);
-      fireExpenseAlert([createdTx.id]);
       toast.success('چک تسویه شد و تراکنش ثبت شد.');
       closeSettle();
       await refresh();

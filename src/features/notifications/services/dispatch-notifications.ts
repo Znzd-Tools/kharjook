@@ -15,14 +15,17 @@ import type {
 import { createSupabaseAdminClient } from '@/shared/lib/supabase/admin';
 import { installmentRemainingAmount } from '@/features/deadlines/utils/installment-remaining';
 import { loanAmountToToman } from '@/features/deadlines/utils/loan-amount';
-import { buildUserNotificationSnapshot } from '@/features/notifications/utils/build-user-snapshot';
+import { buildUserNotificationSnapshot, summarizeCashflow } from '@/features/notifications/utils/build-user-snapshot';
+import { morningSummaryLines, morningSummaryPush, type MorningSummaryInput } from '@/features/notifications/utils/morning-summary';
+import { isPushConfigured, sendPushToUser } from '@/features/notifications/push/send-push';
 import { formatScheduledReportMessage } from '@/features/notifications/telegram/utils/format-scheduled-report';
 import { processCategoryCapAlertsForUser } from '@/features/categories/services/category-cap-alerts';
 import {
   DEFAULT_REPORT_SETTINGS,
   type ReportNotificationSettings,
 } from '@/features/notifications/services/report-notification-settings';
-import { formatJalaali, jalaaliWeekday, todayJalaaliInTimezone } from '@/shared/utils/jalali';
+import { addDays, formatJalaali, formatJalaaliHuman, jalaaliWeekday, todayJalaaliInTimezone } from '@/shared/utils/jalali';
+import { JALALI_WEEKDAY_NAMES } from '@/features/notifications/telegram/utils/format-helpers';
 import {
   formatDebtsListMessage,
   buildInstallmentPayInlineKeyboard,
@@ -45,7 +48,6 @@ import { periodContaining } from '@/shared/utils/period';
 import { processAutoPriceRefresh } from '@/features/notifications/services/server-price-refresh';
 import { fetchAllUserTransactions } from '@/shared/lib/supabase/fetch-all-transactions';
 import { isOn } from '@/features/notifications/utils/notification-prefs';
-import { notifyPriceUpdates } from '@/features/notifications/services/notification-center';
 import { processPortfolioSnapshots } from '@/features/portfolio-history/services/snapshot-job';
 
 
@@ -397,9 +399,10 @@ export async function sendScheduledReportForUser(
   userId: string,
   connection: TelegramConnection,
   settings: ReportNotificationSettings,
-  options?: { skipDedup?: boolean }
+  options?: { skipDedup?: boolean; prices?: MorningSummaryInput['prices']; push?: boolean }
 ): Promise<boolean> {
   if (!shouldSendReportToday(settings)) return false;
+  if (settings.report_interval === 'daily') return sendMorningSummaryForUser(userId, connection, settings, options);
 
   const hasContent =
     settings.show_cashflow_irt ||
@@ -431,6 +434,67 @@ export async function sendScheduledReportForUser(
   return true;
 }
 
+/** 10:00 morning summary: worth, yesterday, this month, next 7 days, prices. One message. */
+async function sendMorningSummaryForUser(
+  userId: string,
+  connection: TelegramConnection,
+  settings: ReportNotificationSettings,
+  options?: { skipDedup?: boolean; prices?: MorningSummaryInput['prices']; push?: boolean }
+): Promise<boolean> {
+  const today = todayJalaaliInTimezone(TEHRAN_TIMEZONE);
+  const dedupKey = reportDedupKey('daily', today);
+  if (!options?.skipDedup && (await wasDelivered(userId, 'daily_report', dedupKey))) return false;
+
+  const admin = createSupabaseAdminClient();
+  const yesterday = addDays(today, -1);
+  const yKey = formatJalaali(yesterday);
+  const [data, snaps, debts, checks, subs] = await Promise.all([
+    loadUserData(userId),
+    admin.from('portfolio_snapshots').select('date_string, total_usd').eq('user_id', userId).in('date_string', [yKey, formatJalaali(today)]),
+    loadUnpaidDebtItems(userId),
+    loadPendingChecks(userId),
+    loadUpcomingSubscriptions(userId),
+  ]);
+  const snapshot = buildUserNotificationSnapshot(data);
+  const dayPeriod = { kind: 'day' as const, start: yesterday, end: yesterday };
+  const yToman = summarizeCashflow(data.transactions, data.categories, data.wallets, dayPeriod, 'TOMAN');
+  const yUsd = summarizeCashflow(data.transactions, data.categories, data.wallets, dayPeriod, 'USD');
+  const rows = (snaps.data ?? []) as { date_string: string; total_usd: number }[];
+  const before = Number(rows.find((r) => r.date_string === yKey)?.total_usd ?? 0);
+  const changePct = before > 0 && snapshot.portfolio.totalUsd > 0 ? ((snapshot.portfolio.totalUsd - before) / before) * 100 : null;
+  const soon = [
+    ...debts.map((d) => ({ title: `قسط «${d.loanTitle}»`, days: d.daysUntilDue, toman: d.amountToman })),
+    ...checks.map((c) => ({ title: `چک «${c.title}»`, days: c.daysUntilDue, toman: c.amountToman })),
+    ...subs.map((x) => ({ title: `اشتراک «${x.platform}»`, days: x.daysUntilDue, toman: x.amountToman })),
+  ]
+    .filter((x) => x.days >= 0 && x.days <= 7)
+    .sort((a, b) => a.days - b.days);
+
+  const input: MorningSummaryInput = {
+    dateLabel: `${JALALI_WEEKDAY_NAMES[jalaaliWeekday(today)] ?? ''} ${formatJalaaliHuman(today)}`.trim(),
+    showToman: settings.show_cashflow_irt || settings.show_portfolio_irt,
+    showUsd: settings.show_cashflow_usd || settings.show_portfolio_usd,
+    worth: { toman: snapshot.portfolio.totalToman, usd: snapshot.portfolio.totalUsd, usdChangePct: changePct },
+    yesterday: {
+      expenseCount: data.transactions.filter((t) => t.type === 'EXPENSE' && t.date_string === yKey).length,
+      expenseToman: yToman.expense,
+      expenseUsd: yUsd.expense,
+    },
+    month: { expenseToman: snapshot.month.expense, expenseUsd: snapshot.monthUsd.expense, incomeToman: snapshot.month.income, incomeUsd: snapshot.monthUsd.income },
+    prices: options?.prices ?? null,
+    upcoming: { count: soon.length, toman: soon.reduce((a, x) => a + x.toman, 0), nearest: soon[0] ? { title: soon[0].title, days: soon[0].days } : null },
+  };
+  if (!input.showToman && !input.showUsd) input.showToman = true;
+
+  await sendTelegramToConnection(connection, morningSummaryLines(input).join('\n'));
+  if (options?.push && isPushConfigured()) {
+    const p = morningSummaryPush(input);
+    await sendPushToUser(userId, { title: p.title, body: p.body, url: '/', tag: `morning:${dedupKey}` }).catch(() => 0);
+  }
+  if (!options?.skipDedup) await markDelivered(userId, 'daily_report', dedupKey);
+  return true;
+}
+
 /** Daily cron at 10:00 Tehran — due items, reminders, reports, caps, auto prices. */
 export async function processScheduledNotifications(): Promise<{
   debtsDigestsSent: number;
@@ -451,11 +515,7 @@ export async function processScheduledNotifications(): Promise<{
   } catch (err) {
     errors.push(`snapshots:${err instanceof Error ? err.message : String(err)}`);
   }
-  try {
-    await notifyPriceUpdates(priceRefreshResult.perUser);
-  } catch (err) {
-    errors.push(`price-notify:${err instanceof Error ? err.message : String(err)}`);
-  }
+  const pricesByUser = new Map(priceRefreshResult.perUser.map((p) => [p.userId, p]));
 
   const admin = createSupabaseAdminClient();
   const { data: connections } = await admin
@@ -554,7 +614,11 @@ export async function processScheduledNotifications(): Promise<{
       reportByUser.get(conn.user_id) ?? DEFAULT_REPORT_SETTINGS;
     if (reportSettings.report_enabled) {
       try {
-        const sent = await sendScheduledReportForUser(conn.user_id, conn, reportSettings);
+        const p = pricesByUser.get(conn.user_id);
+        const sent = await sendScheduledReportForUser(conn.user_id, conn, reportSettings, {
+          prices: p ? { updated: p.updatedCount, usdRate: p.usdRate, failed: p.failedProviders } : null,
+          push: isOn(channelsByUser.get(conn.user_id), 'report', 'push'),
+        });
         if (sent) reportsDigestsSent += 1;
       } catch (err) {
         errors.push(

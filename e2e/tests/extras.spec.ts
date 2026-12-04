@@ -69,11 +69,15 @@ test('notifications page: tap a row, flip a channel, it is saved', async ({ page
   // Defaults: due-today on for both, expense reminder off.
   await expect(page.getByRole('button', { name: /چک امروز.*تلگرام و اپ/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /یادآور ثبت هزینه‌ها.*خاموش/ })).toBeVisible();
+  // Spending anomaly is on by default; the per-expense alert and the separate price message are gone.
+  await expect(page.getByRole('button', { name: /خرج غیرعادی.*تلگرام و اپ/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /هر هزینه جدید/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /به‌روزرسانی قیمت‌ها/ })).toHaveCount(0);
   await page.getByRole('button', { name: /اشتراک امروز/ }).click();
   await page.getByRole('dialog').getByRole('switch', { name: 'اپ' }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: /اشتراک امروز.*تلگرام/ })).toBeVisible();
-  await page.getByRole('button', { name: /گزارش دوره‌ای/ }).click();
+  await page.getByRole('button', { name: /خلاصه صبح/ }).click();
   await page.getByRole('dialog').getByRole('switch', { name: 'تلگرام' }).click();
   await page.getByRole('dialog').getByRole('radio', { name: 'هفتگی' }).click();
   await expect

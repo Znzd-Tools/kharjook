@@ -8,7 +8,6 @@ import {
   validatePartialPayAmount,
 } from '@/features/deadlines/utils/installment-remaining';
 import { isAssetLoan } from '@/features/deadlines/utils/loan-amount';
-import { notifyExpenseTransaction } from '@/features/notifications/services/notify-expense-transaction';
 import type { Asset, Loan, LoanInstallment, Transaction, Wallet } from '@/shared/types/domain';
 import { tomanPerUnit } from '@/shared/utils/currency-conversion';
 
@@ -221,8 +220,5 @@ export async function settleLoanInstallment(input: {
       code: 'already_paid',
     };
   }
-
-  await notifyExpenseTransaction(input.userId, createdTx);
-
   return { ok: true, transactionId: createdTx.id, fullyPaid };
 }

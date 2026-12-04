@@ -26,7 +26,6 @@ import {
 import { CheckCircle2, ChevronLeft, ChevronRight, Landmark, MoreHorizontal, Plus } from '@/design-system/icons';
 import { useSafeBack } from '@/shared/hooks/use-safe-back';
 import { useAuth, useData, useUI } from '@/features/portfolio/PortfolioProvider';
-import { fireExpenseAlert } from '@/features/notifications/client/fire-expense-alert';
 import { useToast } from '@/shared/components/Toast';
 import { supabase } from '@/shared/lib/supabase/client';
 import type { Loan, LoanInstallment, Transaction } from '@/shared/types/domain';
@@ -496,7 +495,6 @@ export function LoansHubView() {
       }
 
       setTransactions((prev) => [createdTx, ...prev]);
-      fireExpenseAlert([createdTx.id]);
       toast.success(fullyPaid ? 'قسط تسویه شد و تراکنش ثبت شد.' : 'پرداخت جزئی ثبت شد.');
       closeSettle();
       await refresh();

@@ -96,7 +96,7 @@ const pct = (n: number) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toLocaleString(
 
 /** Message lines (Telegram); the first one is the title. */
 export function reviewLines(r: MonthlyReview, assetName: (id: string) => string): string[] {
-  const lines = [`🗓 مرور ماه ${r.month} (به دلار)`];
+  const lines = [`🗓 گزارش ماه ${r.month}`];
   if (r.wealth) lines.push(`💵 ثروت: ${usd(r.wealth.from)} ← ${usd(r.wealth.to)}${r.wealth.pct != null ? ` (${pct(r.wealth.pct)})` : ''}`);
   lines.push(`🧾 خرج ماه: ${usd(r.spend.usd)}${r.spend.pct != null ? ` (${pct(r.spend.pct)} نسبت به ماه قبل)` : ''}`);
   if (r.best) lines.push(`📈 بهترین: ${assetName(r.best.assetId)} ${pct(r.best.pct)}`);

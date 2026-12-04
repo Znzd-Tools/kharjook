@@ -3,7 +3,6 @@ import { TEHRAN_TIMEZONE } from '@/features/notifications/telegram/utils/format-
 import { formatJalaali, todayJalaaliInTimezone } from '@/shared/utils/jalali';
 import { serverUsdRateOn } from '@/shared/utils/rate-history-store';
 import type { Check, Transaction, Wallet } from '@/shared/types/domain';
-import { notifyExpenseTransaction } from '@/features/notifications/services/notify-expense-transaction';
 import { tomanPerUnit } from '@/shared/utils/currency-conversion';
 
 export type SettleCheckResult =
@@ -136,8 +135,5 @@ export async function settleCheck(input: {
     }
     return { ok: false, error: 'این چک قبلاً تسویه شده.', code: 'already_cleared' };
   }
-
-  await notifyExpenseTransaction(input.userId, createdTx);
-
   return { ok: true, transactionId: createdTx.id };
 }

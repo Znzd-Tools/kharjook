@@ -43,7 +43,6 @@ import { CategorySheetPicker } from '@/shared/components/CategorySheetPicker';
 import { endpointCurrency } from '@/shared/utils/person-currency';
 import { CURRENCY_META } from '@/features/wallets/constants/currency-meta';
 import { useAuth, useData, useUI } from '@/features/portfolio/PortfolioProvider';
-import { fireExpenseAlert } from '@/features/notifications/client/fire-expense-alert';
 import { EndpointSheetPicker, type EndpointKind } from '@/features/transactions/components/EndpointSheetPicker';
 import { ConvertTransactionForm } from '@/features/transactions/components/ConvertTransactionForm';
 import { useTransactionRow } from '@/features/transactions/hooks/use-transaction-row';
@@ -394,7 +393,6 @@ export function AddTransactionV2(props: AddTransactionV2Props) {
       const inserted = (data ?? []) as Transaction[];
       setTransactions((prev) => [...inserted.slice().reverse(), ...prev]);
       await persistTradeSnapshots(inserted);
-      fireExpenseAlert(inserted.filter((t) => t.type === 'EXPENSE').map((t) => t.id));
       showUndo(inserted.map((t) => t.id), 'تراکنش ثبت شد');
       if (andNext) resetForNext();
       else goBack();

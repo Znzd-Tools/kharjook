@@ -10,9 +10,8 @@ export type NotifKey =
   | 'due_today.installment'
   | 'advance'
   | 'expense_reminder'
-  | 'price_update'
-  | 'expense_alert'
   | 'cap_alert'
+  | 'spend_anomaly'
   | 'sell_target'
   | 'backup'
   | 'monthly_review'
@@ -26,18 +25,17 @@ export const NOTIF_DEFAULTS: Record<NotifKey, Record<NotifChannel, boolean>> = {
   'due_today.installment': { telegram: true, push: true },
   advance: { telegram: true, push: true },
   expense_reminder: { telegram: false, push: false },
-  price_update: { telegram: false, push: false },
-  /** After each new expense: amount + today's total. */
-  expense_alert: { telegram: false, push: false },
   /** Category monthly cap reached 80% / 100%. */
   cap_alert: { telegram: true, push: true },
+  /** A main expense category this week far above its usual week. */
+  spend_anomaly: { telegram: true, push: true },
   /** An asset reached a dollar sell target or stop loss. */
   sell_target: { telegram: true, push: true },
   /** Weekly full backup file (Telegram only: it is a file). */
   backup: { telegram: true, push: false },
   /** 1st of each Jalali month: last month in dollars. */
   monthly_review: { telegram: true, push: true },
-  /** Daily / weekly summary (Telegram only: long text). */
+  /** Morning summary at 10:00 (daily) or a weekly report; prices are inside it. */
   report: { telegram: false, push: false },
 };
 

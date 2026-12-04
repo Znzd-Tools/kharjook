@@ -47,6 +47,7 @@ supabase db push
 | `20261108140000_push_subscriptions.sql` | App push devices |
 | `20261109120000_budget_envelopes.sql` | Budget envelopes |
 | `20261109140000_notification_center.sql` | Per-notification channels, cheque reminder days |
+| `20261204120000_notification_kinds_cleanup.sql` | Remove per-expense alert and price message kinds; add backup, monthly_review, spend_anomaly |
 
 **Baseline schema:** Core tables (`transactions`, `assets`, `wallets`, …) predate these incremental migrations. To capture full prod schema in git:
 

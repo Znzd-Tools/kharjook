@@ -25,7 +25,7 @@ import {
   toast,
   useConfirm,
 } from '@/design-system';
-import { Bell, CalendarDays, Coins, FileText, Landmark, Percent, Receipt, Target, TrendingUp, Zap } from '@/design-system/icons';
+import { AlertTriangle, Bell, CalendarDays, Coins, FileText, Landmark, Percent, Target, TrendingUp, Zap } from '@/design-system/icons';
 import { useSafeBack } from '@/shared/hooks/use-safe-back';
 import type { NotifChannel, NotifKey } from '@/features/notifications/utils/notification-prefs';
 import { useDevicePush } from './use-device-push';
@@ -78,7 +78,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
   {
     title: 'هزینه‌ها',
     items: [
-      { key: 'expense_alert', title: 'هر هزینه جدید', when: 'بلافاصله', about: 'بعد از ثبت هر هزینه: مبلغ و جمع هزینه امروز.', icon: <Receipt />, tone: 'rose' },
+      { key: 'spend_anomaly', title: 'خرج غیرعادی', when: '۱۰:۰۰', about: 'وقتی خرج یک دسته اصلی در ۷ روز گذشته حداقل ۲ برابر هفته‌ی معمولش (میانگین ۸ هفته قبل) باشد. بدون تنظیم، از سابقه‌ی خودت. هر دسته حداکثر هفته‌ای یک بار.', icon: <AlertTriangle />, tone: 'rose' },
       { key: 'cap_alert', title: 'سقف ماهانه دسته‌ها', when: '۱۰:۰۰', about: 'وقتی هزینه یک دسته به ۸۰٪ و ۱۰۰٪ سقف ماهانه برسد.', icon: <Percent />, tone: 'peach' },
       { key: 'expense_reminder', title: 'یادآور ثبت هزینه‌ها', when: '۲۳:۰۰', about: 'هر شب تعداد و جمع هزینه‌های امروز، تا چیزی جا نماند.', icon: <Bell />, tone: 'mint' },
     ],
@@ -87,10 +87,9 @@ const GROUPS: { title: string; items: Item[] }[] = [
     title: 'گزارش و قیمت',
     items: [
       { key: 'sell_target', title: 'هدف فروش و حد ضرر', when: '۱۰:۰۰ و ۲۳:۰۰', about: 'وقتی یک دارایی به هدف فروش دلاری یا حد ضرر دلاری‌ات برسد. فقط یک بار، تا قیمت دوباره ۳٪ دور شود.', icon: <Target />, tone: 'mint' },
-      { key: 'price_update', title: 'به‌روزرسانی قیمت‌ها', when: '۱۰:۰۰', about: 'وقتی به‌روزرسانی روزانه قیمت‌ها تمام شد، با نرخ دلار.', icon: <Coins />, tone: 'lemon' },
-      { key: 'monthly_review', title: 'مرور ماهانه (دلاری)', when: 'اول هر ماه ۱۰:۰۰', about: 'ثروتت به دلار در ماه قبل، خرج ماه به دلار در مقایسه با ماه قبلش، و بهترین و بدترین دارایی بر اساس قیمت دلاری.', icon: <TrendingUp />, tone: 'lilac' },
+      { key: 'monthly_review', title: 'گزارش ماه', when: 'اول هر ماه ۱۰:۰۰', about: 'ثروتت به دلار در ماه قبل، خرج ماه در مقایسه با ماه قبلش، بهترین و بدترین دارایی، و چند فکت جالب: بزرگ‌ترین خرج، گران‌ترین روز، پرتکرارترین خرج، روزهای بدون خرج و خرج ماه به گرم طلا.', icon: <TrendingUp />, tone: 'lilac' },
       { key: 'backup', title: 'پشتیبان هفتگی', when: 'جمعه ۱۰:۰۰', about: 'فایل کامل همه‌ی داده‌هایت هر جمعه در تلگرام. اگر چیزی خراب یا پاک شد، داده‌ها دست خودت است.', icon: <FileText />, tone: 'mint', telegramOnly: true },
-      { key: 'report', title: 'گزارش دوره‌ای', when: '۱۰:۰۰', about: 'خلاصه درآمد، هزینه و ارزش سبد. متن بلند است، فقط در تلگرام.', icon: <TrendingUp />, tone: 'sky', telegramOnly: true },
+      { key: 'report', title: 'خلاصه صبح', when: '۱۰:۰۰', about: 'یک پیام کوتاه: ارزش دارایی و تغییر دلاری‌اش، هزینه دیروز، جمع این ماه، سررسیدهای ۷ روز آینده و به‌روزرسانی قیمت‌ها. در حالت هفتگی، گزارش کامل هفته.', icon: <Coins />, tone: 'sky' },
     ],
   },
 ];

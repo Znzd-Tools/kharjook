@@ -2,7 +2,6 @@ import { addIntervalDate } from '@/features/deadlines/utils/schedule';
 import { TEHRAN_TIMEZONE } from '@/features/notifications/telegram/utils/format-debts-list';
 import { serverUsdRateOn } from '@/shared/utils/rate-history-store';
 import { createSupabaseAdminClient } from '@/shared/lib/supabase/admin';
-import { notifyExpenseTransaction } from '@/features/notifications/services/notify-expense-transaction';
 import type {
   Currency,
   CurrencyRate,
@@ -208,8 +207,5 @@ export async function settleSubscription(input: {
     }
     return { ok: false, error: 'این دوره قبلاً پرداخت شده.', code: 'already_paid' };
   }
-
-  await notifyExpenseTransaction(input.userId, createdTx);
-
   return { ok: true, transactionId: createdTx.id, nextDueDateString };
 }

@@ -167,10 +167,6 @@ function defaults(table: string, row: Row): Row {
 /* ------------------------------ rpc ----------------------------- */
 
 const rpc: Record<string, (args: Row) => unknown> = {
-  get_today_expense_total_toman: (a) =>
-    (db.transactions ?? [])
-      .filter((t) => t.type === 'EXPENSE' && t.date_string === a.p_date_string)
-      .reduce((s, t) => s + (Number(t.amount_toman_at_time) || 0), 0),
   get_category_expense_toman_for_period: () => 0,
 };
 

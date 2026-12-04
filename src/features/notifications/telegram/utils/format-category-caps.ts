@@ -22,14 +22,3 @@ export function formatCapThresholdAlertMessage(input: {
     TELEGRAM_SEPARATOR,
   ].join('\n');
 }
-
-export function formatExpenseCapLine(input: {
-  categoryName: string;
-  spentToman: number;
-  limitToman: number;
-  percent: number;
-}): string {
-  const pct = Math.min(Math.round(input.percent), 999);
-  const icon = input.percent >= 100 ? '🔴' : '🟠';
-  return `${icon} سقف «${input.categoryName}»: ${toPersianDigits(pct)}٪ (${formatTelegramMoney(input.spentToman, 'TOMAN')} / ${formatTelegramMoney(input.limitToman, 'TOMAN')})`;
-}

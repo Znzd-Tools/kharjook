@@ -39,7 +39,7 @@ export interface UserNotificationSnapshot {
   portfolio: PortfolioSummary;
 }
 
-function summarizeCashflow(
+export function summarizeCashflow(
   transactions: Transaction[],
   categories: Category[],
   wallets: Wallet[],

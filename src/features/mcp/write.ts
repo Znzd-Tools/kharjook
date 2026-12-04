@@ -10,7 +10,6 @@ import type { Goal, GoalScope, GoalTargetKind, Transaction, TransactionType } fr
 import { formatJalaali, parseJalaali, todayJalaali } from '@/shared/utils/jalali';
 import type { FormState } from '@/features/transactions/utils/transaction-form-types';
 import { buildInitialForm, buildPayload, recomputeMoneySide, validateForm, validateSourceFunds, normalizeTags } from '@/features/transactions/utils/transaction-form-logic';
-import { notifyExpenseTransactions } from '@/features/notifications/services/notify-expense-transaction';
 import { validateGoalSet } from '@/features/goals/utils/goal-validation';
 import { settleCheck } from '@/features/deadlines/services/settle-check';
 import { settleLoanInstallment } from '@/features/deadlines/services/settle-loan-installment';
@@ -99,7 +98,6 @@ export async function addTransaction(book: Book, input: TxInput): Promise<WriteR
   const { data, error } = await createSupabaseAdminClient().from('transactions').insert(payload).select().single();
   if (error) return { ok: false, error: error.message };
   const tx = data as Transaction;
-  if (tx.type === 'EXPENSE') await notifyExpenseTransactions(book.userId, [tx]).catch(() => undefined);
   return { ok: true, summary: `added ${tx.type} ${tx.id} on ${tx.date_string}`, data: { id: tx.id } };
 }
 

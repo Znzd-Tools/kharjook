@@ -1,7 +1,6 @@
 /**
  * Notification center jobs that go to BOTH channels (Telegram + app push),
  * each switched per user in Settings (notification_settings.channels).
- *  - price_update: after the daily price refresh (10:00 job)
  *  - expense_reminder: "did you record today's expenses?" (23:00 job)
  */
 import { createSupabaseAdminClient } from '@/shared/lib/supabase/admin';
@@ -10,11 +9,15 @@ import type { NotificationDeliveryKind, TelegramConnection } from '@/shared/type
 import { sendTelegramDocument, sendTelegramMessage } from '@/features/notifications/telegram/utils/telegram-client';
 import { buildBackup } from '@/features/backup/build-backup';
 import { buildMonthlyReview, previousMonth, reviewLines, type ReviewSnapshot } from '@/features/monthly-review/monthly-review';
+import { monthFacts, type FactTx } from '@/features/monthly-review/month-facts';
 import { formatTelegramMoney } from '@/features/notifications/telegram/utils/format-helpers';
 import { isPushConfigured, sendPushToUser } from '@/features/notifications/push/send-push';
 import { isOn, type NotifKey } from '@/features/notifications/utils/notification-prefs';
 import { processCategoryCapAlertsForUser } from '@/features/categories/services/category-cap-alerts';
 import { loadBook } from '@/features/mcp/book';
+import { anomalyMessage, findSpendAnomalies, ANOMALY_RULES, type AnomalyCategory } from '@/features/notifications/utils/spend-anomaly';
+import { daysBetweenJalaali } from '@/features/notifications/utils/jalali-days';
+import { formatMoney } from '@/design-system/lib/format';
 import { computeAssetPnl } from '@/features/reports/utils/asset-pnl';
 import { activeProfitPctUsd, decide, formatCurrent, formatTargetValue, isStopLoss, SELL_KIND_LABEL, type SellTarget } from '@/features/sell-targets/utils/sell-targets';
 
@@ -53,12 +56,13 @@ async function loadUsers(userIds?: string[]): Promise<Map<string, UserCtx>> {
   return out;
 }
 
+/** Claim a delivery slot. True only for the first caller (unique key); a real DB error throws. */
 async function once(userId: string, kind: NotificationDeliveryKind, key: string): Promise<boolean> {
   const admin = createSupabaseAdminClient();
-  const { data } = await admin.from('notification_deliveries').select('id').eq('user_id', userId).eq('kind', kind).eq('dedup_key', key).maybeSingle();
-  if (data) return false;
-  await admin.from('notification_deliveries').insert({ user_id: userId, kind, dedup_key: key });
-  return true;
+  const { error } = await admin.from('notification_deliveries').insert({ user_id: userId, kind, dedup_key: key });
+  if (!error) return true;
+  if (error.code === '23505') return false;
+  throw new Error(`delivery ${kind}: ${error.message}`);
 }
 
 /** Send one message to the channels the user turned on for `key`. */
@@ -79,32 +83,6 @@ async function deliver(
   }
   if (ctx.hasPush && isPushConfigured() && isOn(ctx.channels, key, 'push')) {
     sent += await sendPushToUser(userId, { title: msg.title, body: msg.body, url: msg.url, tag: msg.tag });
-  }
-  return sent;
-}
-
-export async function notifyPriceUpdates(
-  perUser: { userId: string; updatedCount: number; usdRate: number; failedProviders: string[] }[]
-): Promise<number> {
-  if (perUser.length === 0) return 0;
-  const users = await loadUsers(perUser.map((p) => p.userId));
-  const today = formatJalaali(todayJalaaliInTimezone(TEHRAN));
-  let sent = 0;
-  for (const r of perUser) {
-    const ctx = users.get(r.userId);
-    if (!ctx) continue;
-    const wants = isOn(ctx.channels, 'price_update', 'telegram') || isOn(ctx.channels, 'price_update', 'push');
-    if (!wants || !(await once(r.userId, 'price_update', today))) continue;
-    const failed = r.failedProviders.length ? ` · منبع ناموفق: ${r.failedProviders.join('، ')}` : '';
-    const usd = r.usdRate > 0 ? ` · دلار ${formatTelegramMoney(r.usdRate, 'TOMAN')}` : '';
-    const line = `${fa(r.updatedCount)} قیمت به‌روز شد${usd}${failed}`;
-    sent += await deliver(r.userId, ctx, 'price_update', {
-      telegram: `💹 به‌روزرسانی روزانه قیمت‌ها انجام شد\n${line}`,
-      title: 'قیمت‌ها به‌روز شد',
-      body: line,
-      url: '/prices',
-      tag: `price:${today}`,
-    });
   }
   return sent;
 }
@@ -269,11 +247,14 @@ export async function processMonthlyReview(force = false): Promise<{ sent: numbe
     if (!wants) continue;
     try {
       if (!(await once(userId, 'monthly_review', range.start))) continue;
-      const [snaps, spend, prevSpend, assets] = await Promise.all([
+      const txCols = 'date_string, amount_usd_at_time, amount_toman_at_time, category_id, note';
+      const [snaps, spend, prevSpend, assets, cats, rates] = await Promise.all([
         admin.from('portfolio_snapshots').select('date_string, total_usd, by_asset').eq('user_id', userId).gte('date_string', from).lte('date_string', range.end),
-        admin.from('transactions').select('amount_usd_at_time').eq('user_id', userId).eq('type', 'EXPENSE').gte('date_string', range.start).lte('date_string', range.end),
-        admin.from('transactions').select('amount_usd_at_time').eq('user_id', userId).eq('type', 'EXPENSE').gte('date_string', prevRange.start).lte('date_string', prevRange.end),
-        admin.from('assets').select('id, name').eq('user_id', userId),
+        admin.from('transactions').select(txCols).eq('user_id', userId).eq('type', 'EXPENSE').gte('date_string', range.start).lte('date_string', range.end),
+        admin.from('transactions').select(txCols).eq('user_id', userId).eq('type', 'EXPENSE').gte('date_string', prevRange.start).lte('date_string', prevRange.end),
+        admin.from('assets').select('id, name, unit, price_toman').eq('user_id', userId),
+        admin.from('categories').select('id, name, parent_id').eq('user_id', userId),
+        admin.from('currency_rates').select('currency, toman_per_unit').eq('user_id', userId),
       ]);
       const sum = (rows: { amount_usd_at_time: number | null }[] | null) => (rows ?? []).reduce((s, r) => s + (Number(r.amount_usd_at_time) || 0), 0);
       const prevRows = (prevSpend.data ?? []) as { amount_usd_at_time: number | null }[];
@@ -283,10 +264,34 @@ export async function processMonthlyReview(force = false): Promise<{ sent: numbe
         spendUsd: sum(spend.data as { amount_usd_at_time: number | null }[]),
         prevSpendUsd: prevRows.length ? sum(prevRows) : null,
       });
-      const names = new Map(((assets.data ?? []) as { id: string; name: string }[]).map((a) => [a.id, a.name]));
+      const assetRows = (assets.data ?? []) as { id: string; name: string; unit: string | null; price_toman: number | null }[];
+      const names = new Map(assetRows.map((a) => [a.id, a.name]));
       const [title, ...rest] = reviewLines(review, (id) => names.get(id) ?? 'دارایی');
+      const catRows = (cats.data ?? []) as { id: string; name: string; parent_id: string | null }[];
+      const catById = new Map(catRows.map((c) => [c.id, c]));
+      const rootOf = (id: string) => {
+        let c = catById.get(id);
+        for (let k = 0; k < 5 && c?.parent_id && catById.has(c.parent_id); k++) c = catById.get(c.parent_id);
+        return c?.id ?? id;
+      };
+      type TxRow = { date_string: string; amount_usd_at_time: number | null; amount_toman_at_time: number | null; category_id: string | null; note: string | null };
+      const toFacts = (rows: TxRow[] | null): FactTx[] =>
+        (rows ?? []).map((r) => ({ date_string: r.date_string, toman: Number(r.amount_toman_at_time) || 0, usd: Number(r.amount_usd_at_time) || 0, categoryId: r.category_id, note: r.note }));
+      const end = parseJalaali(range.end)!;
+      const days = Array.from({ length: end.jd }, (_, k) => formatJalaali({ jy: end.jy, jm: end.jm, jd: k + 1 }));
+      const gold = assetRows.find((a) => a.name.includes('طلا') && (a.unit ?? '').includes('گرم') && Number(a.price_toman) > 0);
+      const usdRate = Number(((rates.data ?? []) as { currency: string; toman_per_unit: number }[]).find((r) => r.currency === 'USD')?.toman_per_unit) || null;
+      const facts = monthFacts({
+        days,
+        expenses: toFacts(spend.data as TxRow[]),
+        prevExpenses: toFacts(prevSpend.data as TxRow[]),
+        categoryName: (id) => catById.get(id)?.name ?? 'بدون دسته',
+        rootOf,
+        goldGramToman: gold ? Number(gold.price_toman) : null,
+        usdRate,
+      }).slice(0, 7);
       sent += await deliver(userId, ctx, 'monthly_review', {
-        telegram: [title, ...rest].join('\n'),
+        telegram: [title, ...rest, '', '🎉 فکت‌های ماه', ...facts].join('\n'),
         title: title!.replace('🗓 ', ''),
         body: rest.join(' · '),
         url: '/pnl',
@@ -294,6 +299,47 @@ export async function processMonthlyReview(force = false): Promise<{ sent: numbe
       });
     } catch (e) {
       errors.push(`review:${userId}:${(e as Error).message}`);
+    }
+  }
+  return { sent, errors };
+}
+
+/**
+ * 10:00 Tehran: spending anomaly per main expense category (last 7 days vs
+ * the average of the 8 weeks before). One alert per category per 7 days.
+ */
+export async function processSpendAnomalies(): Promise<{ sent: number; errors: string[] }> {
+  const users = await loadUsers();
+  const today = todayJalaaliInTimezone(TEHRAN);
+  const todayStr = formatJalaali(today);
+  const from = formatJalaali(addDays(today, -(ANOMALY_RULES.baselineWeeks + 1) * 7));
+  const weekAgoIso = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const admin = createSupabaseAdminClient();
+  const errors: string[] = [];
+  let sent = 0;
+  for (const [userId, ctx] of users) {
+    if (!isOn(ctx.channels, 'spend_anomaly', 'telegram') && !isOn(ctx.channels, 'spend_anomaly', 'push')) continue;
+    try {
+      const [txs, cats, recent] = await Promise.all([
+        admin.from('transactions').select('date_string, category_id, amount_toman_at_time').eq('user_id', userId).eq('type', 'EXPENSE').gte('date_string', from).lt('date_string', todayStr),
+        admin.from('categories').select('id, name, parent_id').eq('user_id', userId).eq('kind', 'expense'),
+        admin.from('notification_deliveries').select('dedup_key').eq('user_id', userId).eq('kind', 'spend_anomaly').gte('sent_at', weekAgoIso),
+      ]);
+      const rows = (txs.data ?? []) as { date_string: string; category_id: string | null; amount_toman_at_time: number | null }[];
+      const categories: AnomalyCategory[] = ((cats.data ?? []) as { id: string; name: string; parent_id: string | null }[]).map((c) => ({ id: c.id, name: c.name, parentId: c.parent_id }));
+      const anomalies = findSpendAnomalies(
+        rows.map((r) => ({ daysAgo: daysBetweenJalaali(r.date_string, todayStr) ?? -1, categoryId: r.category_id, toman: Number(r.amount_toman_at_time) || 0 })),
+        categories
+      );
+      const alerted = new Set(((recent.data ?? []) as { dedup_key: string }[]).map((r) => r.dedup_key.split(':')[0]));
+      for (const a of anomalies) {
+        if (alerted.has(a.categoryId)) continue;
+        if (!(await once(userId, 'spend_anomaly', `${a.categoryId}:${todayStr}`))) continue;
+        const m = anomalyMessage(a, (t) => formatMoney(t, { compact: true }).text);
+        sent += await deliver(userId, ctx, 'spend_anomaly', { ...m, url: `/reports/cashflow?tab=expense&period=week`, tag: `anomaly:${a.categoryId}` });
+      }
+    } catch (e) {
+      errors.push(`anomaly:${userId}:${(e as Error).message}`);
     }
   }
   return { sent, errors };
