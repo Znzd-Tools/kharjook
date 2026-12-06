@@ -28,7 +28,6 @@ import {
   toGregorianParts,
   type JalaaliDate,
 } from '@/shared/utils/jalali';
-import { parseDateToNumber } from '@/shared/utils/parse-date';
 import { walletBalanceThroughDate } from '@/shared/utils/calculate-wallet-balance';
 
 /* -------------------------------- types -------------------------------- */
@@ -82,6 +81,12 @@ export type LiquidityInput = {
   usdtPrice: number;
   /** The USDT asset (null = none: every USDT number is 0). */
   usdtAssetId: string | null;
+  /**
+   * USDT the book shows now: every ledger row counted, future-dated rows too
+   * (the same number as the asset page). Rows dated after today are already
+   * taken out of it, so they must not be taken out a second time.
+   */
+  usdtHoldings: number;
   wallets: Wallet[];
   transactions: Transaction[];
   checks: Check[];
@@ -205,18 +210,6 @@ export function lastFundingDayOnOrBefore(due: string, fundingDay: number): strin
   return fmt(d.jm === 1 ? make(d.jy - 1, 12) : make(d.jy, d.jm - 1));
 }
 
-/** Net quantity of an asset from rows dated on or before `through` (future rows excluded). */
-export function assetQuantityThrough(assetId: string, transactions: Transaction[], through: string): number {
-  const limit = parseDateToNumber(through);
-  let qty = 0;
-  for (const tx of transactions) {
-    if (parseDateToNumber(tx.date_string) > limit) continue;
-    if (tx.target_asset_id === assetId) qty += Number(tx.target_amount) || 0;
-    if (tx.source_asset_id === assetId) qty -= Number(tx.source_amount) || 0;
-  }
-  return qty;
-}
-
 const toTether = (toman: number, price: number, bufferPercent: number) =>
   toman > EPS && price > 0 ? Math.ceil(((toman / price) * (1 + bufferPercent / 100)) - EPS) : 0;
 
@@ -276,9 +269,9 @@ export function computeLiquidity(input: LiquidityInput): LiquidityResult {
     }
   }
 
-  // Future-dated ledger rows that take USDT out. They are NOT in the USDT
-  // balance of today (see `assetQuantityThrough`), so they are counted here
-  // once, and an unpaid loan installment in USDT is a different record.
+  // Future-dated ledger rows that take USDT out. `usdtHoldings` already has
+  // them taken out, so they only feed `usdtDebtAfter` (display); an unpaid
+  // loan installment in USDT is a different record and is counted as due.
   if (usdtAssetId) {
     for (const tx of transactions) {
       if (tx.source_asset_id !== usdtAssetId || tx.date_string <= today) continue;
@@ -301,8 +294,10 @@ export function computeLiquidity(input: LiquidityInput): LiquidityResult {
   for (const ob of obligations) {
     if (ob.assetId) {
       if (ob.assetId === usdtAssetId) {
-        if (ob.dueDate <= horizonEnd) usdtDueInHorizon += ob.amount;
-        else usdtDebtAfter += ob.amount;
+        // A ledger row is already out of `usdtHoldings`: only its "after" part is shown.
+        if (ob.dueDate <= horizonEnd) {
+          if (ob.kind !== 'ledger') usdtDueInHorizon += ob.amount;
+        } else usdtDebtAfter += ob.amount;
       } else if (ob.dueDate <= horizonEnd) {
         warnings.push({ kind: 'other-asset', title: ob.title, assetName: assetName(ob.assetId) });
       }
@@ -424,7 +419,7 @@ export function computeLiquidity(input: LiquidityInput): LiquidityResult {
   const usdtToSell = usdtForInstallments + usdtForDaily;
   const usdtReserveLater = toTether(dailyReserveLater, usdtPrice, buffer);
 
-  const usdtBalanceToday = usdtAssetId ? assetQuantityThrough(usdtAssetId, transactions, today) : 0;
+  const usdtBalanceToday = usdtAssetId ? input.usdtHoldings : 0;
   const usdtIncomeInHorizon = input.incomes
     .filter((i) => i.currency === 'usdt' && i.amount > 0 && i.date <= horizonEnd)
     .reduce((s, i) => s + i.amount, 0);

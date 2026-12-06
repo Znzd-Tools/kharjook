@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  assetQuantityThrough,
   computeLiquidity,
   defaultIncomes,
   firstOfNextJalaaliMonth,
@@ -53,6 +52,7 @@ describe('acceptance: 15 Azar 1405', () => {
     settings: { installmentsWalletId: 'inst', dailyWalletId: 'daily', fundingDay: 14, chequeLeadDays: 2, salaryLagDays: 3, dailyBudget14d: 25 * M, bufferPercent: 1 },
     usdtPrice: 299_975,
     usdtAssetId: USDT,
+    usdtHoldings: 1000,
     wallets: [wallet('inst', 66.43 * M), wallet('daily', 0.46 * M), wallet('miz', 0), wallet('mobl', 0), wallet('ready1', 30 * M), wallet('ready2', 30 * M), wallet('later', 0)],
     transactions: [tx({ type: 'INCOME', date_string: '1405/01/01', target_asset_id: USDT, target_amount: 1000 })],
     checks: [
@@ -118,6 +118,7 @@ describe('USDT is counted once', () => {
     settings: { installmentsWalletId: 'inst', dailyWalletId: 'daily', fundingDay: 14, chequeLeadDays: 2, salaryLagDays: 3, dailyBudget14d: 0, bufferPercent: 0 },
     usdtPrice: 300_000,
     usdtAssetId: 'usdt',
+    usdtHoldings: 500,
     wallets: [wallet('inst', 0), wallet('daily', 0)],
     transactions: [
       tx({ type: 'INCOME', date_string: '1405/01/01', target_asset_id: 'usdt', target_amount: 500 }),
@@ -129,28 +130,27 @@ describe('USDT is counted once', () => {
     loans: [loan('t', null, { asset_id: 'usdt' })],
     installments: [inst('a', 't', '1405/10/05', 25), inst('b', 't', '1405/11/05', 20)],
   };
-  it('balance of today leaves future rows out; they appear as obligations instead', () => {
-    expect(assetQuantityThrough('usdt', base.transactions, TODAY)).toBe(500);
+  it('future ledger rows are already out of the holdings: only the later one is shown as debt', () => {
     const r = computeLiquidity(base);
     expect(r.usdtBalanceToday).toBe(500);
-    expect(r.usdtDueInHorizon).toBe(40 + 25);
+    expect(r.usdtDueInHorizon).toBe(25); // the loan installment only; the 40 row is in the holdings
     expect(r.usdtDebtAfter).toBe(30 + 20);
-    expect(r.usdtFree).toBe(500 - 65);
+    expect(r.usdtFree).toBe(500 - 25);
   });
   it('a partly paid USDT installment counts only what is left', () => {
     const r = computeLiquidity({ ...base, installments: [inst('a', 't', '1405/10/05', 25, 10)] });
-    expect(r.usdtDueInHorizon).toBe(40 + 15);
+    expect(r.usdtDueInHorizon).toBe(15);
   });
   it('USDT incomes inside the horizon add to free USDT', () => {
     const r = computeLiquidity({ ...base, incomes: [{ id: 'm', label: 'm', currency: 'usdt', amount: 100, date: '1405/10/01', destination: 'usdt' }] });
-    expect(r.usdtFree).toBe(500 + 100 - 65);
+    expect(r.usdtFree).toBe(500 + 100 - 25);
   });
 });
 
 describe('warnings', () => {
   const s = { installmentsWalletId: 'inst', dailyWalletId: 'daily', fundingDay: 14, chequeLeadDays: 2, salaryLagDays: 3, dailyBudget14d: 0, bufferPercent: 0 };
   const base: LiquidityInput = {
-    today: TODAY, settings: s, usdtPrice: 300_000, usdtAssetId: 'usdt',
+    today: TODAY, settings: s, usdtPrice: 300_000, usdtAssetId: 'usdt', usdtHoldings: 0,
     wallets: [wallet('inst', 100 * M), wallet('daily', 0), wallet('usd', 100, 'USD')],
     transactions: [], checks: [], subscriptions: [], incomes: [], loans: [], installments: [],
   };
@@ -184,7 +184,7 @@ describe('subscriptions', () => {
     const r = computeLiquidity({
       today: TODAY,
       settings: { installmentsWalletId: 'inst', dailyWalletId: 'daily', fundingDay: 14, chequeLeadDays: 2, salaryLagDays: 3, dailyBudget14d: 0, bufferPercent: 0 },
-      usdtPrice: 300_000, usdtAssetId: null, wallets: [wallet('inst', 0), wallet('daily', 0)],
+      usdtPrice: 300_000, usdtAssetId: null, usdtHoldings: 0, wallets: [wallet('inst', 0), wallet('daily', 0)],
       transactions: [], checks: [], loans: [], installments: [], subscriptions: [sub], incomes: [],
     });
     expect(r.timeline.map((t) => t.date)).toEqual(['1405/09/16', '1405/09/23', '1405/09/30', '1405/10/07']); // 14 Dey is the salary day: outside

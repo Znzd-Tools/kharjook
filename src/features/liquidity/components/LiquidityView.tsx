@@ -22,7 +22,8 @@ import {
   toPersianDigits,
 } from '@/design-system';
 import { Coins, Plus, RefreshCw, Trash2 } from '@/design-system/icons';
-import { useData } from '@/features/portfolio/PortfolioProvider';
+import { useData, useUI } from '@/features/portfolio/PortfolioProvider';
+import { calculateAssetStats } from '@/shared/utils/calculate-asset-stats';
 import { useMoneyPlanData } from '@/features/money-plan/hooks/use-money-plan-data';
 import { formatJalaali, formatJalaaliHuman, parseJalaali, todayJalaali } from '@/shared/utils/jalali';
 import { useLiquiditySettings } from '../hooks/use-liquidity-settings';
@@ -75,7 +76,9 @@ function warningText(w: LiquidityWarning): string {
 /** Liquidity check: how much USDT to sell today, split between the installments and the daily accounts. Read-only. */
 export function LiquidityView() {
   const { wallets, transactions, checks, activeSubscriptions, assets, categories, isDataSettled } = useData();
+  const { usdRate } = useUI();
   const { loans, installments, isLoading } = useMoneyPlanData();
+  const [budgetDraft, setBudgetDraft] = useState('');
   const { stored, settings, update, ready } = useLiquiditySettings();
   const today = useMemo(() => formatJalaali(todayJalaali()), []);
   const [override, setOverride] = useState<ExpectedIncome[] | null>(null);
@@ -116,6 +119,7 @@ export function LiquidityView() {
       settings: { ...settings, installmentsWalletId: stored.installmentsWalletId!, dailyWalletId: stored.dailyWalletId!, dailyBudget14d: budget },
       usdtPrice: Number(usdt?.price_toman) || 0,
       usdtAssetId: usdt?.id ?? null,
+      usdtHoldings: usdt ? calculateAssetStats(usdt, transactions, 'TOMAN', usdRate).totalAmount : 0,
       wallets,
       transactions,
       checks,
@@ -125,7 +129,7 @@ export function LiquidityView() {
       incomes,
       assets,
     });
-  }, [walletsReady, budget, today, settings, stored.installmentsWalletId, stored.dailyWalletId, usdt, wallets, transactions, checks, loans, installments, activeSubscriptions, incomes, assets]);
+  }, [walletsReady, budget, today, settings, stored.installmentsWalletId, stored.dailyWalletId, usdt, usdRate, wallets, transactions, checks, loans, installments, activeSubscriptions, incomes, assets]);
 
   if (!ready || isLoading || !isDataSettled) {
     return (
@@ -176,7 +180,10 @@ export function LiquidityView() {
           <Text variant="callout" tone="muted">
             برای ۸ هفته‌ی گذشته داده‌ی کافی از خرج حساب روزمره نیست. خرج روزمره‌ات برای هر ۱۴ روز چقدر است؟
           </Text>
-          <AmountField aria-label="بودجه‌ی ۱۴ روزه" value="" onValueChange={(v) => Number(v) > 0 && update({ dailyBudget14d: Number(v) })} />
+          <AmountField aria-label="بودجه‌ی ۱۴ روزه" value={budgetDraft} onValueChange={setBudgetDraft} />
+          <Button disabled={!(Number(budgetDraft) > 0)} onClick={() => update({ dailyBudget14d: Number(budgetDraft) })}>
+            ثبت بودجه
+          </Button>
         </div>
       </div>
     );
