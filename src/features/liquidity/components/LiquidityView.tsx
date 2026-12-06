@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import {
   Amount,
   AmountField,
+  AreaChart,
   Banner,
   Button,
   DateField,
@@ -18,6 +19,7 @@ import {
   Section,
   SegmentedControl,
   Skeleton,
+  StatTile,
   Text,
   toPersianDigits,
 } from '@/design-system';
@@ -25,7 +27,7 @@ import { Coins, Plus, RefreshCw, Trash2 } from '@/design-system/icons';
 import { useData, useUI } from '@/features/portfolio/PortfolioProvider';
 import { calculateAssetStats } from '@/shared/utils/calculate-asset-stats';
 import { useMoneyPlanData } from '@/features/money-plan/hooks/use-money-plan-data';
-import { formatJalaali, formatJalaaliHuman, parseJalaali, todayJalaali } from '@/shared/utils/jalali';
+import { JALALI_MONTHS, addDays as addDaysJ, formatJalaali, formatJalaaliHuman, parseJalaali, todayJalaali } from '@/shared/utils/jalali';
 import { useLiquiditySettings } from '../hooks/use-liquidity-settings';
 import {
   computeLiquidity,
@@ -43,10 +45,21 @@ const human = (d: string) => {
   const p = parseJalaali(d);
   return p ? formatJalaaliHuman(p) : d;
 };
+/** «۱۵ آذر» */
+const short = (d: string) => {
+  const p = parseJalaali(d);
+  return p ? `${toPersianDigits(String(p.jd))} ${JALALI_MONTHS[p.jm - 1]}` : d;
+};
 const n = (v: number) => toPersianDigits(Math.round(v).toLocaleString('en-US'));
 const tether = (v: number) => `${n(v)} تتر`;
 /** Toman in millions with one decimal. */
 const Toman = ({ value }: { value: number }) => <Amount value={value} size="xs" compact fractionDigits={1} />;
+
+/** Jalali date 13 days after `today`: the last day of the first 14-day period. */
+const addDays14 = (today: string) => {
+  const p = parseJalaali(today);
+  return p ? formatJalaali(addDaysJ(p, 13)) : today;
+};
 
 const DEST_OPTIONS: { value: IncomeDestination; label: string }[] = [
   { value: 'usdt', label: 'تتر' },
@@ -191,65 +204,154 @@ export function LiquidityView() {
 
   if (!result) return null;
   const r = result;
-
-  const hasLaterReserve = r.usdtReserveLater > 0;
+  const price = Number(usdt?.price_toman) || 0;
+  const days = n(r.daysToSalary);
+  const lowest = r.installmentsLowest;
+  const chart = r.installmentsPath.map((p) => ({
+    key: p.date,
+    label: `${short(p.date)}${p.events[0] ? ` · ${p.events[0].title}` : ''}`,
+    value: p.balance,
+  }));
 
   return (
-    <div className="space-y-4 px-(--ds-gutter) pt-1 pb-6">
-      {/* Main card */}
-      <section className="space-y-3 rounded-card bg-panel p-4" aria-label="چک نقدینگی">
-        <div>
-          <Text variant="title">چک نقدینگی · {human(r.today)}</Text>
-          <Text variant="caption" tone="muted">
-            تا حقوق بعدی: {human(r.nextSalaryDate)} ({n(r.daysToSalary)} روز)
+    <div className="space-y-5 px-(--ds-gutter) pt-1 pb-8">
+      {/* 1. The answer */}
+      <section className="space-y-4 rounded-card bg-panel p-4" aria-label="چک نقدینگی">
+        <div className="flex items-center justify-between gap-2">
+          <Text variant="callout" weight="semibold" tone="muted">
+            چک نقدینگی · {short(r.today)}
           </Text>
+          <span className="rounded-full bg-sunken px-2.5 py-1 text-caption text-fg-muted">
+            {days} روز تا حقوق · {short(r.nextSalaryDate)}
+          </span>
         </div>
 
         {r.usdtToSell === 0 ? (
-          <Text variant="headline">امروز لازم نیست تتر نقد کنی</Text>
+          <div className="space-y-1">
+            <Text variant="display">امروز لازم نیست تتر نقد کنی</Text>
+            <Text variant="callout" tone="muted">
+              پول حساب‌ها تا {short(r.horizonEnd)} (یک روز قبل از حقوق) کافی است.
+            </Text>
+          </div>
         ) : (
-          <div className="space-y-2">
-            <Text variant="headline">امروز {tether(r.usdtToSell)} نقد کن</Text>
-            <div className="flex items-center justify-between gap-3">
-              <Text variant="callout">{tether(r.usdtForInstallments)} → حساب اقساط</Text>
-              <Toman value={r.installmentsTopUp} />
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <Text variant="callout">{tether(r.usdtForDaily)} → حساب روزمره</Text>
-              <Toman value={r.dailyTopUp} />
-            </div>
+          <div className="space-y-1">
+            <Text variant="callout" tone="muted">
+              امروز نقد کن
+            </Text>
+            <Text variant="display">{tether(r.usdtToSell)}</Text>
+            <Text variant="callout" tone="muted">
+              این پول خرج {days} روز آینده را تا {short(r.horizonEnd)} پوشش می‌دهد. از {short(r.nextSalaryDate)} با حقوق بعدی ادامه می‌دهی.
+            </Text>
           </div>
         )}
 
-        <div className="space-y-1 border-t border-divider pt-3">
-          <Text variant="callout" weight="semibold" tone={r.usdtFree < 0 ? 'negative' : 'default'}>
-            تا حقوق بعدی: {tether(r.usdtFree)} آزاد
-          </Text>
-          <Text variant="caption" tone="muted">
-            بدهی تتری بعد از آن: {tether(r.usdtDebtAfter)}
-          </Text>
-          {hasLaterReserve && (
-            <Text variant="caption" tone="subtle">
-              {tether(r.usdtReserveLater)} برای خرج روزمره‌ی دوره‌های بعدی کنار گذاشته شد. امروز نقد نمی‌شود.
-            </Text>
-          )}
-        </div>
-
-        {r.warnings.length > 0 && (
-          <div className="space-y-2">
-            {r.warnings.map((w, i) => (
-              <Banner key={`${w.kind}-${i}`} tone="warning">
-                {warningText(w)}
-              </Banner>
-            ))}
+        {r.usdtToSell > 0 && (
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1 rounded-card bg-sunken p-3">
+              <Text variant="caption" tone="muted">
+                بفرست به حساب اقساط
+              </Text>
+              <Text variant="title">{tether(r.usdtForInstallments)}</Text>
+              <Toman value={r.installmentsTopUp} />
+              <Text variant="micro" tone="subtle">
+                {r.timeline.length > 0 ? `برای ${n(r.timeline.length)} پرداخت تا ${short(r.timeline[r.timeline.length - 1]!.date)}` : ''}
+              </Text>
+            </div>
+            <div className="space-y-1 rounded-card bg-sunken p-3">
+              <Text variant="caption" tone="muted">
+                بفرست به حساب روزمره
+              </Text>
+              <Text variant="title">{tether(r.usdtForDaily)}</Text>
+              <Toman value={r.dailyTopUp} />
+              <Text variant="micro" tone="subtle">
+                خرج ۱۴ روز آینده تا {short(addDays14(r.today))}
+              </Text>
+            </div>
           </div>
+        )}
+        {price > 0 && r.usdtToSell > 0 && (
+          <Text variant="caption" tone="subtle">
+            با قیمت تتر {n(price)} تومان و {toPersianDigits(String(settings.bufferPercent))}٪ حاشیه.
+          </Text>
         )}
       </section>
+
+      {/* 2. What you have now */}
+      <Section title="الان چقدر داری">
+        <div className="grid grid-cols-3 gap-2">
+          <StatTile label="حساب اقساط" value={<Toman value={r.installmentsBalance} />} meta="تومان" />
+          <StatTile label="حساب روزمره" value={<Toman value={r.dailyBalance} />} meta="تومان" />
+          <StatTile
+            label="تتر"
+            value={<Text variant="callout" weight="semibold">{tether(r.usdtBalanceToday)}</Text>}
+            meta={price > 0 ? <Toman value={r.usdtBalanceToday * price} /> : undefined}
+          />
+        </div>
+      </Section>
+
+      {/* 3. Chart */}
+      <Section title="حساب اقساط تا حقوق بعدی" description={`موجودی هر روز، اگر امروز ${tether(r.usdtForInstallments)} بفرستی`}>
+        <div className="space-y-3 rounded-card bg-panel p-4">
+          <div className="pt-7">
+            <AreaChart
+              aria-label="موجودی حساب اقساط روز به روز"
+              data={chart}
+              height={130}
+              tone="accent"
+              formatValue={(v) => <Amount value={v} size="xs" compact fractionDigits={1} />}
+            />
+          </div>
+          <div className="flex items-center justify-between text-caption text-fg-subtle">
+            <span>{short(r.nextSalaryDate)} (حقوق)</span>
+            <span>{short(r.today)} (امروز)</span>
+          </div>
+          <Text variant="caption" tone="muted">
+            {lowest.balance < r.installmentsBalance * 0.05 || lowest.balance < 1_000_000
+              ? `کمترین موجودی ${short(lowest.date)} است و تقریباً صفر می‌شود. پس این مبلغ همان حداقل لازم است.`
+              : `کمترین موجودی ${short(lowest.date)} است: حدود ${n(lowest.balance / 1_000_000)} میلیون تومان.`}
+          </Text>
+        </div>
+      </Section>
+
+      {/* 4. After */}
+      <Section title="بعد از این، چقدر تتر آزاد داری؟">
+        <div className="space-y-2 rounded-card bg-panel p-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <Text variant="callout" tone="muted">
+              تتر آزاد تا {short(r.nextSalaryDate)}
+            </Text>
+            <Text variant="title" tone={r.usdtFree < 0 ? 'negative' : 'default'}>
+              {tether(r.usdtFree)}
+            </Text>
+          </div>
+          <Text variant="caption" tone="subtle">
+            {tether(r.usdtBalanceToday)} داری − {tether(r.usdtToSell)} امروز نقد می‌شود
+            {r.usdtReserveLater > 0 ? ` − ${tether(r.usdtReserveLater)} خرج روزمره‌ی دوره‌های بعدی (نقد نمی‌شود)` : ''}
+            {r.usdtDueInHorizon > 0 ? ` − ${tether(r.usdtDueInHorizon)} قسط تتری` : ''}
+          </Text>
+          <div className="flex items-baseline justify-between gap-3 border-t border-divider pt-2">
+            <Text variant="caption" tone="muted">
+              بدهی تتری بعد از حقوق
+            </Text>
+            <Text variant="callout">{tether(r.usdtDebtAfter)}</Text>
+          </div>
+        </div>
+      </Section>
+
+      {r.warnings.length > 0 && (
+        <div className="space-y-2">
+          {r.warnings.map((w, i) => (
+            <Banner key={`${w.kind}-${i}`} tone="warning">
+              {warningText(w)}
+            </Banner>
+          ))}
+        </div>
+      )}
 
       {/* Details */}
       <Section title="جزئیات">
         <div className="space-y-1 rounded-card bg-panel p-3">
-          <Disclosure title="تعهدهای حساب اقساط" summary={`${n(r.timeline.length)} مورد`}>
+          <Disclosure defaultOpen title="تعهدهای حساب اقساط" summary={`${n(r.timeline.length)} مورد`}>
             {r.timeline.length === 0 ? (
               <EmptyState icon={<Coins />} title="تعهدی تا حقوق بعدی نیست" />
             ) : (

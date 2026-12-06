@@ -131,6 +131,8 @@ export type FundedRow = {
   walletId: string;
 };
 
+export type PathPoint = { date: string; balance: number; events: { title: string; delta: number }[] };
+
 export type LiquidityWarning =
   | { kind: 'foreign-short'; title: string; currency: Currency; short: number }
   | { kind: 'foreign-no-wallet'; title: string; currency: Currency }
@@ -163,6 +165,16 @@ export type LiquidityResult = {
   usdtDebtAfter: number;
   usdtFree: number;
 
+  /** Toman in each account now (balance through today). */
+  installmentsBalance: number;
+  dailyBalance: number;
+  /**
+   * Installments account day by day from today to `horizonEnd`, after today's
+   * top-up. `events` are the items that move money that day.
+   */
+  installmentsPath: PathPoint[];
+  /** Lowest point of `installmentsPath`. */
+  installmentsLowest: { date: string; balance: number };
   /** Installments-account items in the horizon, by `date`. */
   timeline: TimelineRow[];
   /** Obligations whose own account already has the money. */
@@ -382,10 +394,13 @@ export function computeLiquidity(input: LiquidityInput): LiquidityResult {
     input.incomes.filter((i) => i.currency === 'irt' && i.destination === dest && i.amount > 0);
 
   // Day-by-day balance. Outflows first on a day: the safe order.
-  type Ev = { date: string; delta: number };
+  type Ev = { date: string; delta: number; title: string };
   const events: Ev[] = [
-    ...timeline.map((t) => ({ date: t.date, delta: -t.amount })),
-    ...tomanIncomes('installments').map((i) => ({ date: i.date < today ? today : i.date, delta: i.amount })),
+    ...timeline.map((t) => ({
+      date: t.date, delta: -t.amount,
+      title: t.via.kind === 'transfer' ? `انتقال به ${t.title}` : t.title,
+    })),
+    ...tomanIncomes('installments').map((i) => ({ date: i.date < today ? today : i.date, delta: i.amount, title: i.label })),
   ].sort((a, b) => a.date.localeCompare(b.date) || a.delta - b.delta);
   let running = balanceOf(instId);
   let lowest = running;
@@ -394,6 +409,23 @@ export function computeLiquidity(input: LiquidityInput): LiquidityResult {
     if (running < lowest) lowest = running;
   }
   const installmentsTopUp = Math.max(0, -lowest);
+
+  // The same walk, day by day and after today's top-up, for the chart.
+  const installmentsPath: PathPoint[] = [];
+  {
+    let bal = balanceOf(instId) + installmentsTopUp;
+    const days = Math.min(120, Math.max(1, dayDiff(today, salary)));
+    for (let d = 0; d < days; d++) {
+      const date = addDay(today, d);
+      const todays = events.filter((e) => e.date === date);
+      for (const e of todays) bal += e.delta;
+      installmentsPath.push({ date, balance: bal, events: todays.map((e) => ({ title: e.title, delta: e.delta })) });
+    }
+  }
+  const installmentsLowest = installmentsPath.reduce(
+    (m, p) => (p.balance < m.balance ? { date: p.date, balance: p.balance } : m),
+    { date: installmentsPath[0]!.date, balance: installmentsPath[0]!.balance }
+  );
 
   /* ---- 4. daily account ---- */
   const budget = settings.dailyBudget14d;
@@ -429,6 +461,7 @@ export function computeLiquidity(input: LiquidityInput): LiquidityResult {
   return {
     today, nextSalaryDate: salary, daysToSalary: dayDiff(today, salary), horizonEnd,
     installmentsTopUp, dailyTopUp, dailyReserveLater,
+    installmentsBalance: balanceOf(instId), dailyBalance: balanceOf(dailyId), installmentsPath, installmentsLowest,
     usdtForInstallments, usdtForDaily, usdtToSell, usdtReserveLater,
     usdtBalanceToday, usdtDueInHorizon, usdtDebtAfter, usdtFree,
     timeline, funded, warnings,

@@ -91,6 +91,16 @@ describe('acceptance: 15 Azar 1405', () => {
     expect(r.installmentsTopUp / M).toBeCloseTo(37.02, 1);
     expect(r.usdtForInstallments).toBe(125);
   });
+  it('path after top-up: starts full, never below 0, lowest on the last big payment day', () => {
+    expect(r.installmentsPath).toHaveLength(29);
+    expect(r.installmentsPath[0]!.date).toBe(TODAY);
+    expect(Math.min(...r.installmentsPath.map((p) => p.balance))).toBeGreaterThanOrEqual(-1);
+    expect(r.installmentsLowest.balance).toBeCloseTo(0, 0);
+    expect(r.installmentsLowest.date).toBe('1405/10/12');
+    expect(r.installmentsPath.find((p) => p.date === '1405/09/18')!.events[0]!.title).toBe('انتقال به w-miz');
+    expect(r.installmentsBalance / M).toBeCloseTo(66.43, 2);
+    expect(r.dailyBalance / M).toBeCloseTo(0.46, 2);
+  });
   it('daily top-up (≈ 24.54 M) and later reserve (≈ 3 M)', () => {
     expect(r.dailyTopUp / M).toBeCloseTo(24.54, 2);
     expect(r.usdtForDaily).toBe(83);
