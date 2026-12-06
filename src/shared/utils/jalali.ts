@@ -109,3 +109,22 @@ export function jalaaliWeekday(d: JalaaliDate): number {
   const jsDay = new Date(g.gy, g.gm - 1, g.gd).getDay(); // 0 Sun ... 6 Sat
   return (jsDay + 1) % 7; // 0 Sat ... 6 Fri
 }
+
+/** Gregorian parts of a Jalali date (month 1–12). */
+export function toGregorianParts(d: JalaaliDate): { gy: number; gm: number; gd: number } {
+  return j.toGregorian(d.jy, d.jm, d.jd);
+}
+
+/** Jalali date of a Gregorian calendar date (month 1–12); JS Date rolls over (e.g. month 13 → next year). */
+export function jalaaliFromGregorian(gy: number, gm: number, gd: number): JalaaliDate {
+  const dt = new Date(Date.UTC(gy, gm - 1, gd));
+  const { jy, jm, jd } = j.toJalaali(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+  return { jy, jm, jd };
+}
+
+/** Whole days from `a` to `b` (positive when `b` is later). Timezone-safe. */
+export function daysBetweenJalaali(a: JalaaliDate, b: JalaaliDate): number {
+  const ga = j.toGregorian(a.jy, a.jm, a.jd);
+  const gb = j.toGregorian(b.jy, b.jm, b.jd);
+  return Math.round((Date.UTC(gb.gy, gb.gm - 1, gb.gd) - Date.UTC(ga.gy, ga.gm - 1, ga.gd)) / 86_400_000);
+}

@@ -74,13 +74,14 @@ export const TABS: TabConfig[] = [
     key: 'plan',
     label: 'برنامه',
     href: '/deadlines',
-    prefixes: ['/deadlines', '/calendar', '/debts', '/budget'],
+    prefixes: ['/deadlines', '/calendar', '/debts', '/budget', '/liquidity'],
     title: 'برنامه',
     subNav: [
       { href: '/deadlines', label: 'سررسیدها', match: ['/deadlines'] },
       { href: '/calendar', label: 'تقویم' },
       { href: '/debts', label: 'بدهی‌ها' },
       { href: '/budget', label: 'بودجه' },
+      { href: '/liquidity', label: 'نقدینگی' },
     ],
     menu: [
       { href: '/manage/categories', label: 'دسته‌بندی‌ها و سقف‌ها', icon: 'grid' },
@@ -101,7 +102,7 @@ export function tabForPath(pathname: string): TabConfig | null {
 const ROOTS = new Set([
   '/', '/transactions', '/reports', '/reports/cashflow', '/reports/assets',
   '/assets', '/wallets', '/prices', '/pnl', '/portfolio-plan',
-  '/deadlines', '/calendar', '/debts', '/budget',
+  '/deadlines', '/calendar', '/debts', '/budget', '/liquidity',
 ]);
 
 export function isTabRoot(pathname: string): boolean {

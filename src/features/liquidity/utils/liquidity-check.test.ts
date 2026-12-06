@@ -1,0 +1,221 @@
+import { describe, expect, it } from 'vitest';
+import {
+  assetQuantityThrough,
+  computeLiquidity,
+  defaultIncomes,
+  firstOfNextJalaaliMonth,
+  lastFundingDayOnOrBefore,
+  nextSalaryDate,
+  suggestDailyBudget,
+  type ExpectedIncome,
+  type LiquidityInput,
+} from './liquidity-check';
+
+const M = 1_000_000;
+const wallet = (id: string, balance: number, currency = 'IRT') =>
+  ({ id, name: `w-${id}`, currency, initial_balance: balance, archived_at: null }) as never;
+const check = (id: string, due: string, amount: number, wallet_id: string | null) =>
+  ({ id, title: `check-${id}`, status: 'pending', deleted_at: null, is_guarantee: false, amount, currency: 'IRT', due_date_string: due, wallet_id }) as never;
+const loan = (id: string, wallet: string | null, extra: object = {}) =>
+  ({ id, title: `loan-${id}`, currency: 'IRT', asset_id: null, deleted_at: null, default_wallet_id: wallet, ...extra }) as never;
+const inst = (id: string, loan_id: string, due: string, amount: number, paid = 0) =>
+  ({ id, loan_id, due_date_string: due, amount, paid_amount: paid, is_paid: false }) as never;
+const tx = (o: object) =>
+  ({ id: Math.random().toString(36), note: null, source_wallet_id: null, target_wallet_id: null, source_asset_id: null, target_asset_id: null, source_amount: null, target_amount: null, ...o }) as never;
+
+const TODAY = '1405/09/15'; // 2026-12-06
+
+describe('dates', () => {
+  it('next salary = first of next Gregorian month + lag', () => {
+    expect(nextSalaryDate(TODAY, 3)).toBe('1405/10/14'); // 2027-01-04
+  });
+  it('uses this month when today is before its arrival date', () => {
+    expect(nextSalaryDate('1405/09/12', 3)).toBe('1405/09/13'); // today 2026-12-03, arrival 2026-12-04
+  });
+  it('last funding day on or before a date', () => {
+    expect(lastFundingDayOnOrBefore('1405/10/20', 14)).toBe('1405/10/14');
+    expect(lastFundingDayOnOrBefore('1405/10/12', 14)).toBe('1405/09/14');
+    expect(lastFundingDayOnOrBefore('1405/10/14', 14)).toBe('1405/10/14');
+  });
+  it('first of next Jalali month', () => {
+    expect(firstOfNextJalaaliMonth(TODAY)).toBe('1405/10/01');
+    expect(firstOfNextJalaaliMonth('1405/12/20')).toBe('1406/01/01');
+  });
+});
+
+describe('acceptance: 15 Azar 1405', () => {
+  const USDT = 'usdt';
+  const incomes: ExpectedIncome[] = [
+    { id: 'project', label: 'پروژه', currency: 'irt', amount: 22 * M, date: '1405/10/01', destination: 'daily' },
+  ];
+  const input: LiquidityInput = {
+    today: TODAY,
+    settings: { installmentsWalletId: 'inst', dailyWalletId: 'daily', fundingDay: 14, chequeLeadDays: 2, salaryLagDays: 3, dailyBudget14d: 25 * M, bufferPercent: 1 },
+    usdtPrice: 299_975,
+    usdtAssetId: USDT,
+    wallets: [wallet('inst', 66.43 * M), wallet('daily', 0.46 * M), wallet('miz', 0), wallet('mobl', 0), wallet('ready1', 30 * M), wallet('ready2', 30 * M), wallet('later', 0)],
+    transactions: [tx({ type: 'INCOME', date_string: '1405/01/01', target_asset_id: USDT, target_amount: 1000 })],
+    checks: [
+      check('miz', '1405/09/20', 24.94 * M, 'miz'),
+      check('mobl', '1405/10/04', 39.96 * M, 'mobl'),
+      check('late', '1405/10/20', 50 * M, 'later'), // needed 18 Dey: outside
+    ],
+    loans: [loan('snap', 'inst'), loan('phone', 'inst'), loan('bank', 'inst'), loan('baajet', 'ready1'), loan('marriage', 'ready2'), loan('later', 'later'), loan('post', 'inst')],
+    installments: [
+      inst('1', 'snap', '1405/09/30', 17.63 * M),
+      inst('2', 'phone', '1405/10/01', 16.22 * M),
+      inst('3', 'bank', '1405/10/12', 4.7 * M),
+      inst('4', 'baajet', '1405/09/17', 10 * M),
+      inst('5', 'marriage', '1405/09/30', 12 * M),
+      inst('6', 'later', '1405/10/20', 9 * M), // funding day 14 Dey: outside
+      inst('7', 'post', '1405/10/14', 8 * M), // due on salary day: outside
+    ],
+    subscriptions: [],
+    incomes,
+  };
+  const r = computeLiquidity(input);
+
+  it('horizon', () => {
+    expect(r.nextSalaryDate).toBe('1405/10/14');
+    expect(r.horizonEnd).toBe('1405/10/13');
+    expect(r.daysToSalary).toBe(29);
+  });
+  it('installments timeline and top-up (≈ 37.03 M)', () => {
+    expect(r.timeline.map((t) => [t.date, Math.round(t.amount / 1e4) / 100])).toEqual([
+      ['1405/09/18', 24.94],
+      ['1405/09/30', 17.63],
+      ['1405/10/01', 16.22],
+      ['1405/10/02', 39.96],
+      ['1405/10/12', 4.7],
+    ]);
+    expect(r.installmentsTopUp / M).toBeCloseTo(37.02, 1);
+    expect(r.usdtForInstallments).toBe(125);
+  });
+  it('daily top-up (≈ 24.54 M) and later reserve (≈ 3 M)', () => {
+    expect(r.dailyTopUp / M).toBeCloseTo(24.54, 2);
+    expect(r.usdtForDaily).toBe(83);
+    expect(r.usdtToSell).toBe(208);
+    expect(r.dailyReserveLater / M).toBeCloseTo(3, 5);
+    expect(r.usdtReserveLater).toBeGreaterThanOrEqual(10);
+    expect(r.usdtReserveLater).toBeLessThanOrEqual(11);
+  });
+  it('funded obligations get one line each and no transfer', () => {
+    expect(r.funded.map((f) => f.title)).toEqual(['loan-baajet', 'loan-marriage']);
+  });
+  it('usdt free = balance − to sell − reserve', () => {
+    expect(r.usdtFree).toBe(1000 - r.usdtToSell - r.usdtReserveLater);
+    expect(r.warnings).toEqual([]);
+  });
+  it('no sale needed when the accounts are full', () => {
+    const rich = computeLiquidity({ ...input, wallets: input.wallets.map((w) => ((w as { id: string }).id === 'inst' ? wallet('inst', 500 * M) : (w as { id: string }).id === 'daily' ? wallet('daily', 30 * M) : w)) });
+    expect(rich.usdtToSell).toBe(0);
+  });
+});
+
+describe('USDT is counted once', () => {
+  const base: LiquidityInput = {
+    today: TODAY,
+    settings: { installmentsWalletId: 'inst', dailyWalletId: 'daily', fundingDay: 14, chequeLeadDays: 2, salaryLagDays: 3, dailyBudget14d: 0, bufferPercent: 0 },
+    usdtPrice: 300_000,
+    usdtAssetId: 'usdt',
+    wallets: [wallet('inst', 0), wallet('daily', 0)],
+    transactions: [
+      tx({ type: 'INCOME', date_string: '1405/01/01', target_asset_id: 'usdt', target_amount: 500 }),
+      // Future-dated ledger rows: one inside the horizon, one after it.
+      tx({ type: 'EXPENSE', date_string: '1405/09/25', source_asset_id: 'usdt', source_amount: 40 }),
+      tx({ type: 'EXPENSE', date_string: '1405/10/20', source_asset_id: 'usdt', source_amount: 30 }),
+    ],
+    checks: [], subscriptions: [], incomes: [],
+    loans: [loan('t', null, { asset_id: 'usdt' })],
+    installments: [inst('a', 't', '1405/10/05', 25), inst('b', 't', '1405/11/05', 20)],
+  };
+  it('balance of today leaves future rows out; they appear as obligations instead', () => {
+    expect(assetQuantityThrough('usdt', base.transactions, TODAY)).toBe(500);
+    const r = computeLiquidity(base);
+    expect(r.usdtBalanceToday).toBe(500);
+    expect(r.usdtDueInHorizon).toBe(40 + 25);
+    expect(r.usdtDebtAfter).toBe(30 + 20);
+    expect(r.usdtFree).toBe(500 - 65);
+  });
+  it('a partly paid USDT installment counts only what is left', () => {
+    const r = computeLiquidity({ ...base, installments: [inst('a', 't', '1405/10/05', 25, 10)] });
+    expect(r.usdtDueInHorizon).toBe(40 + 15);
+  });
+  it('USDT incomes inside the horizon add to free USDT', () => {
+    const r = computeLiquidity({ ...base, incomes: [{ id: 'm', label: 'm', currency: 'usdt', amount: 100, date: '1405/10/01', destination: 'usdt' }] });
+    expect(r.usdtFree).toBe(500 + 100 - 65);
+  });
+});
+
+describe('warnings', () => {
+  const s = { installmentsWalletId: 'inst', dailyWalletId: 'daily', fundingDay: 14, chequeLeadDays: 2, salaryLagDays: 3, dailyBudget14d: 0, bufferPercent: 0 };
+  const base: LiquidityInput = {
+    today: TODAY, settings: s, usdtPrice: 300_000, usdtAssetId: 'usdt',
+    wallets: [wallet('inst', 100 * M), wallet('daily', 0), wallet('usd', 100, 'USD')],
+    transactions: [], checks: [], subscriptions: [], incomes: [], loans: [], installments: [],
+  };
+  it('installment without default wallet: counted from the installments account, one warning', () => {
+    const r = computeLiquidity({ ...base, loans: [loan('x', null)], installments: [inst('1', 'x', '1405/09/20', 10 * M)] });
+    expect(r.warnings).toEqual([{ kind: 'no-default-wallet', title: 'loan-x' }]);
+    expect(r.timeline).toHaveLength(1);
+    expect(r.timeline[0]!.via).toEqual({ kind: 'direct' });
+  });
+  it('foreign obligation with too little money: warns, never converts', () => {
+    const c = { ...(check('f', '1405/09/25', 150, 'usd') as object), currency: 'USD' } as never;
+    const r = computeLiquidity({ ...base, checks: [c] });
+    expect(r.warnings).toEqual([{ kind: 'foreign-short', title: 'check-f', currency: 'USD', short: 50 }]);
+    expect(r.installmentsTopUp).toBe(0);
+  });
+  it('negative free USDT warns', () => {
+    const r = computeLiquidity({ ...base, checks: [check('c', '1405/09/25', 30_000_000, 'inst')], wallets: [wallet('inst', 0), wallet('daily', 0)] });
+    expect(r.usdtToSell).toBeGreaterThan(0);
+    expect(r.warnings.some((w) => w.kind === 'usdt-negative')).toBe(true);
+  });
+  it('obligations on the daily account raise its top-up, no transfer', () => {
+    const r = computeLiquidity({ ...base, settings: { ...s, dailyBudget14d: 10 * M }, checks: [check('d', '1405/09/25', 5 * M, 'daily')] });
+    expect(r.dailyTopUp).toBe(15 * M);
+    expect(r.timeline).toHaveLength(0);
+  });
+});
+
+describe('subscriptions', () => {
+  it('repeats inside the horizon; those paid from another account follow the funding day', () => {
+    const sub = { id: 's', platform: 'sub', amount: 1 * M, currency: 'IRT', interval_number: 1, interval_period: 'week', next_due_date_string: '1405/09/16', wallet_id: null, status: 'active', deleted_at: null } as never;
+    const r = computeLiquidity({
+      today: TODAY,
+      settings: { installmentsWalletId: 'inst', dailyWalletId: 'daily', fundingDay: 14, chequeLeadDays: 2, salaryLagDays: 3, dailyBudget14d: 0, bufferPercent: 0 },
+      usdtPrice: 300_000, usdtAssetId: null, wallets: [wallet('inst', 0), wallet('daily', 0)],
+      transactions: [], checks: [], loans: [], installments: [], subscriptions: [sub], incomes: [],
+    });
+    expect(r.timeline.map((t) => t.date)).toEqual(['1405/09/16', '1405/09/23', '1405/09/30', '1405/10/07']); // 14 Dey is the salary day: outside
+  });
+});
+
+describe('default incomes and budget', () => {
+  const categories = [
+    { id: 'c1', name: 'اصلی', kind: 'income' },
+    { id: 'c2', name: 'پروژه', kind: 'income' },
+  ];
+  it('main salary in USDT on the salary date, project salary in Toman on the 1st of next Jalali month', () => {
+    const out = defaultIncomes({
+      today: TODAY, nextSalary: '1405/10/14', usdtAssetId: 'usdt', categories,
+      transactions: [
+        { id: '1', type: 'INCOME', date_string: '1405/08/14', category_id: 'c1', target_amount: 800, target_asset_id: 'usdt', target_wallet_id: null },
+        { id: '2', type: 'INCOME', date_string: '1405/09/14', category_id: 'c1', target_amount: 850, target_asset_id: 'usdt', target_wallet_id: null },
+        { id: '3', type: 'INCOME', date_string: '1405/09/01', category_id: 'c2', target_amount: 22 * M, target_asset_id: null, target_wallet_id: 'daily' },
+        { id: '4', type: 'INCOME', date_string: '1404/01/01', category_id: 'c2', target_amount: 5, target_asset_id: null, target_wallet_id: 'daily' },
+      ],
+    });
+    expect(out).toEqual([
+      { id: 'main', label: 'حقوق اصلی', currency: 'usdt', amount: 850, date: '1405/10/14', destination: 'usdt' },
+      { id: 'project', label: 'حقوق پروژه', currency: 'irt', amount: 22 * M, date: '1405/10/01', destination: 'daily' },
+    ]);
+  });
+  it('daily budget: 8-week average × 2 weeks; null with too little data', () => {
+    const rows = ['1405/07/25', '1405/08/05', '1405/08/15', '1405/08/25', '1405/09/05', '1405/09/10'].map((date_string) => ({
+      type: 'EXPENSE' as const, date_string, source_wallet_id: 'daily', source_amount: 8 * M,
+    }));
+    expect(suggestDailyBudget({ today: TODAY, dailyWalletId: 'daily', transactions: rows.slice(0, 2) })).toBeNull();
+    expect(suggestDailyBudget({ today: TODAY, dailyWalletId: 'daily', transactions: rows })).toBe(12 * M);
+  });
+});

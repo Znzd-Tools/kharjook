@@ -323,6 +323,8 @@ export interface Loan {
   interval_period: LoanIntervalPeriod;
   auto_income_on_create: boolean;
   auto_income_wallet_id: string | null;
+  /** Account that normally pays this loan's installments (null = the installments account). */
+  default_wallet_id?: string | null;
   description: string | null;
   /** Days before due date to send Telegram advance reminders (empty = due-day only). */
   reminder_days_before: number[];

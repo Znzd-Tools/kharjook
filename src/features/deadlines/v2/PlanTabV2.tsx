@@ -122,7 +122,7 @@ export function PlanTabV2() {
           installments: upcomingDeadlines.map((i) => ({
             ...i,
             loanAssetId: loanById.get(i.loan_id)?.asset_id ?? null,
-            loanWalletId: loanById.get(i.loan_id)?.auto_income_wallet_id ?? null,
+            loanWalletId: loanById.get(i.loan_id)?.default_wallet_id ?? loanById.get(i.loan_id)?.auto_income_wallet_id ?? null,
           })),
         },
         today

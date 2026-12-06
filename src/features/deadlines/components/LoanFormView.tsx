@@ -54,6 +54,7 @@ type LoanFormState = {
   intervalPeriod: LoanIntervalPeriod;
   autoIncomeOnCreate: boolean;
   autoIncomeWalletId: string | null;
+  defaultWalletId: string | null;
   reminderDaysBefore: number[];
 };
 
@@ -77,6 +78,7 @@ function initialState(): LoanFormState {
     intervalPeriod: 'month',
     autoIncomeOnCreate: false,
     autoIncomeWalletId: null,
+    defaultWalletId: null,
     reminderDaysBefore: [2],
   };
 }
@@ -133,6 +135,7 @@ export function LoanFormView({ loanId }: { loanId?: string }) {
           intervalPeriod: loan.interval_period,
           autoIncomeOnCreate: loan.auto_income_on_create,
           autoIncomeWalletId: loan.auto_income_wallet_id,
+          defaultWalletId: loan.default_wallet_id ?? null,
           reminderDaysBefore: normalizeReminderDaysBefore(loan.reminder_days_before ?? []),
         });
       } catch (error) {
@@ -223,6 +226,7 @@ export function LoanFormView({ loanId }: { loanId?: string }) {
             description: form.description.trim() || null,
             reminder_days_before: normalizeReminderDaysBefore(form.reminderDaysBefore),
             tags: normalizeTags(form.tags),
+            default_wallet_id: form.defaultWalletId,
           })
           .eq('id', loanId);
         if (error) throw error;
@@ -296,6 +300,7 @@ export function LoanFormView({ loanId }: { loanId?: string }) {
             ? form.autoIncomeWalletId
             : null,
         description: form.description.trim() || null,
+        default_wallet_id: form.defaultWalletId,
         reminder_days_before: normalizeReminderDaysBefore(form.reminderDaysBefore),
         deleted_at: null,
       };
@@ -497,6 +502,11 @@ export function LoanFormView({ loanId }: { loanId?: string }) {
         {form.type === 'expense' && (
           <Field label="دسته هزینه">
             <PickerField title="دسته هزینه" disabled={isEdit} options={categoryOptions(categories, 'expense')} value={form.categoryId} onValueChange={(v) => set('categoryId', v)} />
+          </Field>
+        )}
+        {form.denomination === 'currency' && (
+          <Field label="حساب پرداخت قسط" hint="قسط‌ها معمولاً از این حساب پرداخت می‌شوند. چک نقدینگی از آن می‌فهمد پول کجا باید باشد. خالی = حساب اقساط.">
+            <PickerField title="حساب پرداخت قسط" options={walletOptions(wallets)} value={form.defaultWalletId} onValueChange={(v) => set('defaultWalletId', v)} />
           </Field>
         )}
         <Field label="برچسب‌ها" hint="مثلاً سپیده یا عروسی. روی همه‌ی تراکنش‌های این وام می‌نشیند.">

@@ -49,7 +49,7 @@ export function WeekCalendarView() {
           .filter((i) => loanById.has(i.loan_id))
           .map((i) => {
             const l = loanById.get(i.loan_id)!;
-            return { ...i, loanTitle: l.title, loanCurrency: l.currency, loanAssetId: l.asset_id, loanWalletId: l.auto_income_wallet_id };
+            return { ...i, loanTitle: l.title, loanCurrency: l.currency, loanAssetId: l.asset_id, loanWalletId: l.default_wallet_id ?? l.auto_income_wallet_id };
           }),
       },
       today

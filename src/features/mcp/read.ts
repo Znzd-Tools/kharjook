@@ -237,7 +237,7 @@ export function getUpcoming(book: Book, days: number) {
         .filter((i) => !i.is_paid && loanBy.has(i.loan_id))
         .map((i) => {
           const l = loanBy.get(i.loan_id)!;
-          return { ...i, loanTitle: l.title, loanCurrency: l.currency, loanAssetId: l.asset_id, loanWalletId: l.auto_income_wallet_id };
+          return { ...i, loanTitle: l.title, loanCurrency: l.currency, loanAssetId: l.asset_id, loanWalletId: l.default_wallet_id ?? l.auto_income_wallet_id };
         }),
     },
     todayJalaali()
