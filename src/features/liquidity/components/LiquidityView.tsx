@@ -278,7 +278,9 @@ export function LiquidityView() {
           <div className="space-y-1">
             <Text variant="display">امروز لازم نیست تتر نقد کنی</Text>
             <Text variant="callout" tone="muted">
-              پول حساب‌ها تا {short(r.horizonEnd)} (یک روز قبل از حقوق) کافی است.
+              {r.transferToDaily > 0
+                ? `فقط انتقال زیر را انجام بده. بعد از آن پول حساب‌ها تا ${short(r.horizonEnd)} (یک روز قبل از حقوق) کافی است.`
+                : `پول حساب‌ها تا ${short(r.horizonEnd)} (یک روز قبل از حقوق) کافی است.`}
             </Text>
           </div>
         ) : (
@@ -289,6 +291,18 @@ export function LiquidityView() {
             <Text variant="display">{tether(r.usdtToSell)}</Text>
             <Text variant="callout" tone="muted">
               این پول خرج {days} روز آینده را تا {short(r.horizonEnd)} پوشش می‌دهد. از {short(r.nextSalaryDate)} با حقوق بعدی ادامه می‌دهی.
+            </Text>
+          </div>
+        )}
+
+        {r.transferToDaily > 0 && (
+          <div className="space-y-1 rounded-card bg-sunken p-3">
+            <Text variant="caption" tone="muted">
+              {r.usdtToSell > 0 ? 'قبل از نقد کردن، ' : ''}از حساب اقساط به حساب روزمره منتقل کن
+            </Text>
+            <Toman value={r.transferToDaily} />
+            <Text variant="micro" tone="subtle">
+              از {walletName(stored.installmentsWalletId!)} به {walletName(stored.dailyWalletId!)}. این پول اضافه‌ی حساب اقساط است و تا حقوق لازمش ندارد.
             </Text>
           </div>
         )}
@@ -313,6 +327,7 @@ export function LiquidityView() {
               <Toman value={r.dailyTopUp} />
               <Text variant="micro" tone="subtle">
                 فقط ۱۴ روز اول، تا {short(addDays14(r.today))}
+                {r.transferToDaily > 0 ? '. بقیه با انتقال از حساب اقساط' : ''}
               </Text>
             </div>
           </div>
@@ -332,6 +347,7 @@ export function LiquidityView() {
             period={`تا ${short(r.horizonEnd)} (کل دوره)`}
             now={r.installmentsBalance}
             needed={r.installmentsNeeded}
+            spareLabel={r.transferToDaily > 0 ? 'اضافه دارد، برو به روزمره' : 'اضافه دارد'}
           />
           <AccountGauge
             title="حساب روزمره"
@@ -365,7 +381,9 @@ export function LiquidityView() {
                 title={i === 0 ? `امروز، ${short(p.start)}` : short(p.start)}
                 subtitle={
                   i === 0
-                    ? `${tether(inst)} حساب اقساط (کل دوره) + ${tether(p.usdt)} روزمره (${short(p.start)} تا ${short(p.end)})`
+                    ? `${tether(inst)} حساب اقساط (کل دوره) + ${tether(p.usdt)} روزمره (${short(p.start)} تا ${short(p.end)})${
+                        r.transferToDaily > 0 ? ` + انتقال ${n(r.transferToDaily / 1_000_000)} میلیون تومان از حساب اقساط به روزمره` : ''
+                      }`
                     : `${tether(p.usdt)} فقط حساب روزمره، برای ${p.start === p.end ? short(p.start) : `${short(p.start)} تا ${short(p.end)}`}`
                 }
                 trailing={
@@ -388,7 +406,10 @@ export function LiquidityView() {
       </Section>
 
       {/* 3. Chart */}
-      <Section title="حساب اقساط تا حقوق بعدی" description={`موجودی هر روز، اگر امروز ${tether(r.usdtForInstallments)} بفرستی`}>
+      <Section
+        title="حساب اقساط تا حقوق بعدی"
+        description={`موجودی هر روز، اگر امروز ${tether(r.usdtForInstallments)} بفرستی${r.transferToDaily > 0 ? ' و انتقال به روزمره را انجام بدهی' : ''}`}
+      >
         <div className="space-y-3 rounded-card bg-panel p-4">
           <div className="pt-7">
             <AreaChart
@@ -564,9 +585,23 @@ export function LiquidityView() {
 }
 
 /** One account: what it holds now, what it should hold, and the gap. */
-function AccountGauge({ title, period, now, needed }: { title: string; period: string; now: number; needed: number }) {
+function AccountGauge({
+  title,
+  period,
+  now,
+  needed,
+  spareLabel = 'اضافه دارد',
+}: {
+  title: string;
+  period: string;
+  now: number;
+  needed: number;
+  spareLabel?: string;
+}) {
   const ratio = needed > 0 ? Math.min(1, now / needed) : 1;
   const gap = Math.max(0, needed - now);
+  // Under 1,000 Toman is rounding noise, not money to move.
+  const spare = now - needed >= 1000 ? now - needed : 0;
   return (
     <div className="space-y-2 rounded-card bg-panel p-4">
       <div className="flex items-baseline justify-between gap-3">
@@ -591,6 +626,10 @@ function AccountGauge({ title, period, now, needed }: { title: string; period: s
           {gap > 0 ? (
             <>
               کم‌داری <Toman value={gap} />
+            </>
+          ) : spare > 0 ? (
+            <>
+              {spareLabel} <Toman value={spare} />
             </>
           ) : (
             'کافی است'

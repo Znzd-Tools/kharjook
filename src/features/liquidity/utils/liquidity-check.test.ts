@@ -189,10 +189,55 @@ describe('warnings', () => {
     expect(r.usdtToSell).toBeGreaterThan(0);
     expect(r.warnings.some((w) => w.kind === 'usdt-negative')).toBe(true);
   });
-  it('obligations on the daily account raise its top-up, no transfer', () => {
+  it('obligations on the daily account raise its need, no timeline row', () => {
     const r = computeLiquidity({ ...base, settings: { ...s, dailyBudget14d: 10 * M }, checks: [check('d', '1405/09/25', 5 * M, 'daily')] });
-    expect(r.dailyTopUp).toBe(15 * M);
+    // The installments account holds 100 M and needs nothing: it pays the daily account, no USDT is sold.
+    expect(r.transferToDaily + r.dailyTopUp).toBe(15 * M);
+    expect(r.transferToDaily).toBe(15 * M);
+    expect(r.usdtToSell).toBe(0);
     expect(r.timeline).toHaveLength(0);
+  });
+});
+
+describe('spare money in the installments account goes to the daily account first', () => {
+  const s = { installmentsWalletId: 'inst', dailyWalletId: 'daily', fundingDay: 14, chequeLeadDays: 2, salaryLagDays: 3, dailyBudget14d: 20 * M, bufferPercent: 0 };
+  const base: LiquidityInput = {
+    today: TODAY, settings: s, usdtPrice: 300_000, usdtAssetId: 'usdt', usdtHoldings: 500,
+    wallets: [wallet('inst', 119.08 * M), wallet('daily', 0.46 * M)],
+    transactions: [tx({ type: 'INCOME', date_string: '1405/01/01', target_asset_id: 'usdt', target_amount: 500 })],
+    checks: [], subscriptions: [], incomes: [],
+    loans: [loan('l', 'inst')],
+    installments: [inst('a', 'l', '1405/09/30', 99.5 * M)],
+  };
+  it('the whole daily need fits in the spare: move it, sell no USDT', () => {
+    const r = computeLiquidity(base);
+    expect(r.installmentsTopUp).toBe(0);
+    expect(r.installmentsSpare / M).toBeCloseTo(19.58, 5);
+    expect(r.transferToDaily / M).toBeCloseTo(19.54, 5);
+    expect(r.dailyTopUp).toBeCloseTo(0, 5);
+    expect(r.usdtForDaily).toBe(0);
+    expect(r.usdtToSell).toBe(0);
+    expect(r.installmentsNeeded / M).toBeCloseTo(99.5, 5);
+    expect(r.dailyNeeded / M).toBeCloseTo(20, 5);
+  });
+  it('the path takes the transfer out today and never goes below 0', () => {
+    const r = computeLiquidity(base);
+    expect(r.installmentsPath[0]!.events.map((e) => e.title)).toContain('انتقال به حساب روزمره');
+    expect(Math.min(...r.installmentsPath.map((p) => p.balance))).toBeGreaterThanOrEqual(-1);
+    expect(r.installmentsLowest.balance / M).toBeCloseTo(0.04, 5);
+  });
+  it('a small spare covers part of the need; USDT covers the rest', () => {
+    const r = computeLiquidity({ ...base, wallets: [wallet('inst', 109.5 * M), wallet('daily', 0.46 * M)] });
+    expect(r.transferToDaily / M).toBeCloseTo(10, 5);
+    expect(r.dailyTopUp / M).toBeCloseTo(9.54, 5);
+    expect(r.usdtForDaily).toBe(32);
+  });
+  it('no spare when the installments account needs a top-up', () => {
+    const r = computeLiquidity({ ...base, wallets: [wallet('inst', 90 * M), wallet('daily', 0.46 * M)] });
+    expect(r.installmentsSpare).toBe(0);
+    expect(r.transferToDaily).toBe(0);
+    expect(r.installmentsTopUp / M).toBeCloseTo(9.5, 5);
+    expect(r.dailyTopUp / M).toBeCloseTo(19.54, 5);
   });
 });
 
