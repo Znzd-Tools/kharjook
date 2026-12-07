@@ -318,7 +318,7 @@ export function LiquidityView() {
                 subtitle={
                   i === 0
                     ? `${tether(inst)} حساب اقساط (کل دوره) + ${tether(p.usdt)} روزمره (${short(p.start)} تا ${short(p.end)})`
-                    : `${tether(p.usdt)} فقط حساب روزمره، برای ${short(p.start)} تا ${short(p.end)}`
+                    : `${tether(p.usdt)} فقط حساب روزمره، برای ${p.start === p.end ? short(p.start) : `${short(p.start)} تا ${short(p.end)}`}`
                 }
                 trailing={
                   <Text variant="callout" weight="semibold">

@@ -105,14 +105,14 @@ describe('acceptance: 15 Azar 1405', () => {
     expect(r.dailyTopUp / M).toBeCloseTo(24.54, 2);
     expect(r.usdtForDaily).toBe(83);
     expect(r.usdtToSell).toBe(208);
-    expect(r.dailyReserveLater / M).toBeCloseTo(3, 5);
-    expect(r.usdtReserveLater).toBeGreaterThanOrEqual(10);
-    expect(r.usdtReserveLater).toBeLessThanOrEqual(11);
+    expect(r.dailyReserveLater / M).toBeCloseTo(3 + 25 / 14, 5);
+    expect(r.usdtReserveLater).toBe(17); // 29 Azar period ≈ 10 + the last day ≈ 6
   });
   it('daily periods: today, then 29 Azar (22 M project salary lands inside it)', () => {
-    expect(r.dailyPeriods.map((p) => [p.start, p.end])).toEqual([['1405/09/15', '1405/09/28'], ['1405/09/29', '1405/10/12']]);
+    expect(r.dailyPeriods.map((p) => [p.start, p.end])).toEqual([['1405/09/15', '1405/09/28'], ['1405/09/29', '1405/10/12'], ['1405/10/13', '1405/10/13']]);
     expect(r.dailyPeriods[0]!.need).toBeCloseTo(r.dailyTopUp, 5);
     expect(r.dailyPeriods[1]!.need / M).toBeCloseTo(3, 5);
+    expect(r.dailyPeriods[2]!.need / M).toBeCloseTo(25 / 14, 5); // the last single day gets 1/14 of the budget
     expect(r.installmentsNeeded / M).toBeCloseTo(66.43 + 37.02, 1);
     expect(r.dailyNeeded / M).toBeCloseTo(25, 2);
   });

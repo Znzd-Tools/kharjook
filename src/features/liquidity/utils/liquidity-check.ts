@@ -170,7 +170,7 @@ export type LiquidityResult = {
   /**
    * 14-day periods of day-to-day spending, first one = today. `need` is the
    * Toman to move in for that period; only the first is cashed today, each
-   * later one is cashed on its `start`. A short last period is not listed.
+   * later one is cashed on its `start`. The last one can be short (budget by its days).
    */
   dailyPeriods: DailyPeriod[];
   /** Toman each account should hold today to get through its period: balance + top-up. */
@@ -446,16 +446,19 @@ export function computeLiquidity(input: LiquidityInput): LiquidityResult {
   const firstPeriodEnd = addDay(today, 13);
   const dailyTopUp = Math.max(0, budget - (balanceOf(dailyId) - dailyObligations) - incomeIn(today, firstPeriodEnd));
 
-  // Later periods count only when all 14 days fit inside the horizon.
+  // Later periods run to the day before the salary; a short last one gets its days' share of the budget.
   let dailyReserveLater = 0;
   const dailyPeriods: DailyPeriod[] = [
     { start: today, end: firstPeriodEnd, need: dailyTopUp, usdt: toTether(dailyTopUp, usdtPrice, settings.bufferPercent) },
   ];
   for (let k = 1; ; k++) {
     const start = addDay(today, 14 * k);
-    const end = addDay(start, 13);
-    if (end > horizonEnd) break;
-    const need = Math.max(0, budget - incomeIn(start, end));
+    if (start > horizonEnd) break;
+    const fullEnd = addDay(start, 13);
+    // The last period can be short: it gets the budget of its days only.
+    const end = fullEnd > horizonEnd ? horizonEnd : fullEnd;
+    const days = dayDiff(start, end) + 1;
+    const need = Math.max(0, (budget * days) / 14 - incomeIn(start, end));
     dailyReserveLater += need;
     dailyPeriods.push({ start, end, need, usdt: toTether(need, usdtPrice, settings.bufferPercent) });
   }
