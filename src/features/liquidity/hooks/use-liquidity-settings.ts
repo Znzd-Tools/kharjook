@@ -20,6 +20,9 @@ function clean(raw: unknown): StoredLiquiditySettings {
   const o = raw as Record<string, unknown>;
   for (const k of ID_KEYS) if (typeof o[k] === 'string' && o[k]) out[k] = o[k] as string;
   for (const k of NUMBER_KEYS) if (typeof o[k] === 'number' && Number.isFinite(o[k])) out[k] = o[k] as number;
+  if (typeof o.cashedOutPeriodStart === 'string' && /^\d{4}\/\d{2}\/\d{2}$/.test(o.cashedOutPeriodStart)) {
+    out.cashedOutPeriodStart = o.cashedOutPeriodStart;
+  }
   // A 14-day budget under 100 thousand Toman is a typing slip (an old version saved the first digit): drop it.
   if (out.dailyBudget14d != null && out.dailyBudget14d < 100_000) delete out.dailyBudget14d;
   return out;
