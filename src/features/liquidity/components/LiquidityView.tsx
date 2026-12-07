@@ -264,7 +264,7 @@ export function LiquidityView() {
               <Text variant="title">{tether(r.usdtForDaily)}</Text>
               <Toman value={r.dailyTopUp} />
               <Text variant="micro" tone="subtle">
-                خرج ۱۴ روز آینده تا {short(addDays14(r.today))}
+                فقط ۱۴ روز اول، تا {short(addDays14(r.today))}
               </Text>
             </div>
           </div>
@@ -276,17 +276,67 @@ export function LiquidityView() {
         )}
       </section>
 
-      {/* 2. What you have now */}
-      <Section title="الان چقدر داری">
-        <div className="grid grid-cols-3 gap-2">
-          <StatTile label="حساب اقساط" value={<Toman value={r.installmentsBalance} />} meta="تومان" />
-          <StatTile label="حساب روزمره" value={<Toman value={r.dailyBalance} />} meta="تومان" />
-          <StatTile
-            label="تتر"
-            value={<Text variant="callout" weight="semibold">{tether(r.usdtBalanceToday)}</Text>}
-            meta={price > 0 ? <Toman value={r.usdtBalanceToday * price} /> : undefined}
+      {/* 2. Accounts: now vs should be */}
+      <Section title="حساب‌ها: الان و باید" description="موجودی لازم برای گذشتن از دوره‌ی خودش">
+        <div className="space-y-2">
+          <AccountGauge
+            title="حساب اقساط"
+            period={`تا ${short(r.horizonEnd)} (کل دوره)`}
+            now={r.installmentsBalance}
+            needed={r.installmentsNeeded}
           />
+          <AccountGauge
+            title="حساب روزمره"
+            period={`۱۴ روز اول، تا ${short(r.dailyPeriods[0]!.end)}`}
+            now={r.dailyBalance}
+            needed={r.dailyNeeded}
+          />
+          <div className="flex items-baseline justify-between gap-3 rounded-card bg-panel p-4">
+            <Text variant="callout" tone="muted">
+              تتر داری
+            </Text>
+            <span className="flex items-baseline gap-2">
+              <Text variant="callout" weight="semibold">
+                {tether(r.usdtBalanceToday)}
+              </Text>
+              {price > 0 && <Toman value={r.usdtBalanceToday * price} />}
+            </span>
+          </div>
         </div>
+      </Section>
+
+      {/* 2b. Cash-out schedule */}
+      <Section title="برنامه‌ی نقد کردن" description="حساب اقساط یک بار پر می‌شود. حساب روزمره هر ۱۴ روز.">
+        <List>
+          {r.dailyPeriods.map((p, i) => {
+            const inst = i === 0 ? r.usdtForInstallments : 0;
+            const total = inst + p.usdt;
+            return (
+              <ListRow
+                key={p.start}
+                title={i === 0 ? `امروز، ${short(p.start)}` : short(p.start)}
+                subtitle={
+                  i === 0
+                    ? `${tether(inst)} حساب اقساط (کل دوره) + ${tether(p.usdt)} روزمره (${short(p.start)} تا ${short(p.end)})`
+                    : `${tether(p.usdt)} فقط حساب روزمره، برای ${short(p.start)} تا ${short(p.end)}`
+                }
+                trailing={
+                  <Text variant="callout" weight="semibold">
+                    {total > 0 ? tether(total) : 'لازم نیست'}
+                  </Text>
+                }
+              />
+            );
+          })}
+          <ListRow
+            title={`${short(r.nextSalaryDate)}، حقوق`}
+            subtitle="از اینجا دوره‌ی بعدی شروع می‌شود و چک نقدینگی دوباره حساب می‌کند"
+            trailing={<Text variant="caption" tone="subtle">—</Text>}
+          />
+        </List>
+        <Text variant="caption" tone="subtle" className="px-1 pt-2">
+          عدد دوره‌های بعدی تخمین امروز است. روز خودش دوباره این صفحه را باز کن تا با موجودی و قیمت همان روز حساب شود.
+        </Text>
       </Section>
 
       {/* 3. Chart */}
@@ -451,6 +501,44 @@ export function LiquidityView() {
           </Disclosure>
         </div>
       </Section>
+    </div>
+  );
+}
+
+/** One account: what it holds now, what it should hold, and the gap. */
+function AccountGauge({ title, period, now, needed }: { title: string; period: string; now: number; needed: number }) {
+  const ratio = needed > 0 ? Math.min(1, now / needed) : 1;
+  const gap = Math.max(0, needed - now);
+  return (
+    <div className="space-y-2 rounded-card bg-panel p-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <Text variant="callout" weight="semibold">
+          {title}
+        </Text>
+        <Text variant="caption" tone="subtle">
+          {period}
+        </Text>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-sunken" role="img" aria-label={`${title}: ${Math.round(ratio * 100)}٪ پر است`}>
+        <div className="h-full rounded-full bg-accent" style={{ width: `${ratio * 100}%` }} />
+      </div>
+      <div className="flex items-center justify-between gap-2 text-caption">
+        <span className="flex items-center gap-1 text-fg-muted">
+          الان <Toman value={now} />
+        </span>
+        <span className="flex items-center gap-1 text-fg-muted">
+          باید <Toman value={needed} />
+        </span>
+        <span className={gap > 0 ? 'flex items-center gap-1 text-fg' : 'text-fg-subtle'}>
+          {gap > 0 ? (
+            <>
+              کم‌داری <Toman value={gap} />
+            </>
+          ) : (
+            'کافی است'
+          )}
+        </span>
+      </div>
     </div>
   );
 }

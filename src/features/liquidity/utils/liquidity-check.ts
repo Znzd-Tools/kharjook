@@ -131,6 +131,8 @@ export type FundedRow = {
   walletId: string;
 };
 
+export type DailyPeriod = { start: string; end: string; need: number; usdt: number };
+
 export type PathPoint = { date: string; balance: number; events: { title: string; delta: number }[] };
 
 export type LiquidityWarning =
@@ -165,6 +167,15 @@ export type LiquidityResult = {
   usdtDebtAfter: number;
   usdtFree: number;
 
+  /**
+   * 14-day periods of day-to-day spending, first one = today. `need` is the
+   * Toman to move in for that period; only the first is cashed today, each
+   * later one is cashed on its `start`. A short last period is not listed.
+   */
+  dailyPeriods: DailyPeriod[];
+  /** Toman each account should hold today to get through its period: balance + top-up. */
+  installmentsNeeded: number;
+  dailyNeeded: number;
   /** Toman in each account now (balance through today). */
   installmentsBalance: number;
   dailyBalance: number;
@@ -437,11 +448,16 @@ export function computeLiquidity(input: LiquidityInput): LiquidityResult {
 
   // Later periods count only when all 14 days fit inside the horizon.
   let dailyReserveLater = 0;
+  const dailyPeriods: DailyPeriod[] = [
+    { start: today, end: firstPeriodEnd, need: dailyTopUp, usdt: toTether(dailyTopUp, usdtPrice, settings.bufferPercent) },
+  ];
   for (let k = 1; ; k++) {
     const start = addDay(today, 14 * k);
     const end = addDay(start, 13);
     if (end > horizonEnd) break;
-    dailyReserveLater += Math.max(0, budget - incomeIn(start, end));
+    const need = Math.max(0, budget - incomeIn(start, end));
+    dailyReserveLater += need;
+    dailyPeriods.push({ start, end, need, usdt: toTether(need, usdtPrice, settings.bufferPercent) });
   }
 
   /* ---- 5. USDT ---- */
@@ -461,6 +477,7 @@ export function computeLiquidity(input: LiquidityInput): LiquidityResult {
   return {
     today, nextSalaryDate: salary, daysToSalary: dayDiff(today, salary), horizonEnd,
     installmentsTopUp, dailyTopUp, dailyReserveLater,
+    dailyPeriods, installmentsNeeded: balanceOf(instId) + installmentsTopUp, dailyNeeded: balanceOf(dailyId) + dailyTopUp,
     installmentsBalance: balanceOf(instId), dailyBalance: balanceOf(dailyId), installmentsPath, installmentsLowest,
     usdtForInstallments, usdtForDaily, usdtToSell, usdtReserveLater,
     usdtBalanceToday, usdtDueInHorizon, usdtDebtAfter, usdtFree,

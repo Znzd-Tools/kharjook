@@ -109,6 +109,13 @@ describe('acceptance: 15 Azar 1405', () => {
     expect(r.usdtReserveLater).toBeGreaterThanOrEqual(10);
     expect(r.usdtReserveLater).toBeLessThanOrEqual(11);
   });
+  it('daily periods: today, then 29 Azar (22 M project salary lands inside it)', () => {
+    expect(r.dailyPeriods.map((p) => [p.start, p.end])).toEqual([['1405/09/15', '1405/09/28'], ['1405/09/29', '1405/10/12']]);
+    expect(r.dailyPeriods[0]!.need).toBeCloseTo(r.dailyTopUp, 5);
+    expect(r.dailyPeriods[1]!.need / M).toBeCloseTo(3, 5);
+    expect(r.installmentsNeeded / M).toBeCloseTo(66.43 + 37.02, 1);
+    expect(r.dailyNeeded / M).toBeCloseTo(25, 2);
+  });
   it('funded obligations get one line each and no transfer', () => {
     expect(r.funded.map((f) => f.title)).toEqual(['loan-baajet', 'loan-marriage']);
   });
