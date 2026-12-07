@@ -28,7 +28,7 @@ import { Coins, Plus, RefreshCw, Trash2 } from '@/design-system/icons';
 import { useData, useUI } from '@/features/portfolio/PortfolioProvider';
 import { calculateAssetStats } from '@/shared/utils/calculate-asset-stats';
 import { useMoneyPlanData } from '@/features/money-plan/hooks/use-money-plan-data';
-import { JALALI_MONTHS, addDays as addDaysJ, formatJalaali, formatJalaaliHuman, parseJalaali, todayJalaali } from '@/shared/utils/jalali';
+import { JALALI_MONTHS, formatJalaali, formatJalaaliHuman, parseJalaali, todayJalaali } from '@/shared/utils/jalali';
 import { useLiquiditySettings } from '../hooks/use-liquidity-settings';
 import {
   computeLiquidity,
@@ -57,11 +57,6 @@ const tether = (v: number) => `${n(v)} تتر`;
 /** Toman in millions with one decimal. */
 const Toman = ({ value }: { value: number }) => <Amount value={value} size="xs" compact fractionDigits={1} />;
 
-/** Jalali date 13 days after `today`: the last day of the first 14-day period. */
-const addDays14 = (today: string) => {
-  const p = parseJalaali(today);
-  return p ? formatJalaali(addDaysJ(p, 13)) : today;
-};
 
 const DEST_OPTIONS: { value: IncomeDestination; label: string }[] = [
   { value: 'usdt', label: 'تتر' },
@@ -255,6 +250,9 @@ export function LiquidityView() {
   const price = Number(usdt?.price_toman) || 0;
   const days = n(r.daysToSalary);
   const lowest = r.installmentsLowest;
+  // A due period with nothing to do needs no "done" button.
+  const cashOutNow = r.cashOutDue && (r.usdtToSell > 0 || r.transferToDaily > 0);
+  const urgentInstallments = !r.cashOutDue && r.usdtToSell > 0;
   const chart = r.installmentsPath.map((p) => ({
     key: p.date,
     label: `${short(p.date)}${p.events[0] ? ` · ${p.events[0].title}` : ''}`,
@@ -274,28 +272,46 @@ export function LiquidityView() {
           </span>
         </div>
 
-        {r.usdtToSell === 0 ? (
+        {cashOutNow ? (
           <div className="space-y-1">
-            <Text variant="display">امروز لازم نیست تتر نقد کنی</Text>
             <Text variant="callout" tone="muted">
-              {r.transferToDaily > 0
-                ? `فقط انتقال زیر را انجام بده. بعد از آن پول حساب‌ها تا ${short(r.horizonEnd)} (یک روز قبل از حقوق) کافی است.`
-                : `پول حساب‌ها تا ${short(r.horizonEnd)} (یک روز قبل از حقوق) کافی است.`}
+              {r.today === r.period.start
+                ? 'امروز روز نقد کردن است'
+                : `روز نقد این دوره ${short(r.period.start)} بود و هنوز انجامش ندادی`}
+            </Text>
+            {r.usdtToSell > 0 ? (
+              <>
+                <Text variant="display">{tether(r.usdtToSell)}</Text>
+                <Text variant="callout" tone="muted">
+                  نقد کن. این پول خرج روزمره را تا {short(r.period.end)} و اقساط را تا {short(r.horizonEnd)} پوشش می‌دهد.
+                </Text>
+              </>
+            ) : (
+              <Text variant="display">تتر نقد نکن، فقط انتقال بده</Text>
+            )}
+          </div>
+        ) : urgentInstallments ? (
+          <div className="space-y-1">
+            <Text variant="callout" tone="muted">
+              حساب اقساط برای پرداخت‌های تا حقوق کم دارد. همین الان نقد کن
+            </Text>
+            <Text variant="display">{tether(r.usdtToSell)}</Text>
+            <Text variant="callout" tone="muted">
+              فقط برای حساب اقساط. خرج روزمره تا {short(r.nextCashOutDate)} صبر می‌کند.
             </Text>
           </div>
         ) : (
           <div className="space-y-1">
+            <Text variant="display">تا {short(r.nextCashOutDate)} لازم نیست تتر نقد کنی</Text>
             <Text variant="callout" tone="muted">
-              امروز نقد کن
-            </Text>
-            <Text variant="display">{tether(r.usdtToSell)}</Text>
-            <Text variant="callout" tone="muted">
-              این پول خرج {days} روز آینده را تا {short(r.horizonEnd)} پوشش می‌دهد. از {short(r.nextSalaryDate)} با حقوق بعدی ادامه می‌دهی.
+              {r.nextCashOutDate === r.nextSalaryDate
+                ? `روز نقد بعدی روز حقوق است. همان روز دوباره حساب می‌شود.`
+                : `روز نقد بعدی ${short(r.nextCashOutDate)} است: حدود ${tether(r.dailyPeriods[1]?.usdt ?? 0)} برای حساب روزمره (تخمین).`}
             </Text>
           </div>
         )}
 
-        {r.transferToDaily > 0 && (
+        {cashOutNow && r.transferToDaily > 0 && (
           <div className="space-y-1 rounded-card bg-sunken p-3">
             <Text variant="caption" tone="muted">
               {r.usdtToSell > 0 ? 'قبل از نقد کردن، ' : ''}از حساب اقساط به حساب روزمره منتقل کن
@@ -326,8 +342,9 @@ export function LiquidityView() {
               <Text variant="title">{tether(r.usdtForDaily)}</Text>
               <Toman value={r.dailyTopUp} />
               <Text variant="micro" tone="subtle">
-                فقط ۱۴ روز اول، تا {short(addDays14(r.today))}
-                {r.transferToDaily > 0 ? '. بقیه با انتقال از حساب اقساط' : ''}
+                {cashOutNow
+                  ? `بودجه‌ی دوره‌ی ${short(r.period.start)} تا ${short(r.period.end)}${r.transferToDaily > 0 ? '. بقیه با انتقال از حساب اقساط' : ''}`
+                  : `تا ${short(r.nextCashOutDate)} چیزی لازم نیست`}
               </Text>
             </div>
           </div>
@@ -336,6 +353,35 @@ export function LiquidityView() {
           <Text variant="caption" tone="subtle">
             با قیمت تتر {n(price)} تومان و {toPersianDigits(String(settings.bufferPercent))}٪ حاشیه.
           </Text>
+        )}
+
+        {cashOutNow && (
+          <Button fullWidth onClick={() => update({ cashedOutPeriodStart: r.period.start })}>
+            انجام دادم
+          </Button>
+        )}
+        {!r.cashOutDue && (
+          <div className="space-y-2 border-t border-divider pt-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <Text variant="callout" tone="muted">
+                خرج روزمره تا {short(r.period.end)}
+              </Text>
+              <Text variant="callout" weight="semibold">
+                روزی <Toman value={r.dailyPace.perDay} />
+              </Text>
+            </div>
+            <Text variant="caption" tone="subtle">
+              <Toman value={Math.max(0, r.dailyPace.left)} /> مانده برای {n(r.dailyPace.daysLeft)} روز. طبق برنامه باید <Toman value={r.dailyPace.expectedLeft} /> می‌ماند.
+            </Text>
+            {r.dailyPace.over > 0 && (
+              <Banner tone="warning">
+                از برنامه جلوتری. تتر بیشتری نقد نمی‌شود: تا {short(r.period.end)} با همین پول بگذران.
+              </Banner>
+            )}
+            <Button variant="ghost" size="sm" onClick={() => update({ cashedOutPeriodStart: null })}>
+              هنوز نقد نکرده‌ام
+            </Button>
+          </div>
         )}
       </section>
 
@@ -351,9 +397,11 @@ export function LiquidityView() {
           />
           <AccountGauge
             title="حساب روزمره"
-            period={`۱۴ روز اول، تا ${short(r.dailyPeriods[0]!.end)}`}
+            period={`دوره‌ی ${short(r.period.start)} تا ${short(r.period.end)}`}
             now={r.dailyBalance}
-            needed={r.dailyNeeded}
+            needed={r.cashOutDue ? r.dailyNeeded : r.dailyBalance - r.dailyPace.left + r.dailyPace.expectedLeft}
+            gapLabel={r.cashOutDue ? 'کم‌داری' : 'جلوتر از برنامه'}
+            neededLabel={r.cashOutDue ? 'باید' : 'طبق برنامه'}
           />
           <div className="flex items-baseline justify-between gap-3 rounded-card bg-panel p-4">
             <Text variant="callout" tone="muted">
@@ -370,15 +418,29 @@ export function LiquidityView() {
       </Section>
 
       {/* 2b. Cash-out schedule */}
-      <Section title="برنامه‌ی نقد کردن" description="حساب اقساط یک بار پر می‌شود. حساب روزمره هر ۱۴ روز.">
+      <Section title="برنامه‌ی نقد کردن" description="روز حقوق و هر ۱۴ روز بعد از آن. بین این روزها لازم نیست تتر نقد کنی.">
         <List>
           {r.dailyPeriods.map((p, i) => {
             const inst = i === 0 ? r.usdtForInstallments : 0;
             const total = inst + p.usdt;
+            if (i === 0 && !r.cashOutDue) {
+              return (
+                <ListRow
+                  key={p.start}
+                  title={short(p.start)}
+                  subtitle={`دوره‌ی ${short(p.start)} تا ${short(p.end)}`}
+                  trailing={
+                    <Text variant="callout" tone="muted">
+                      انجام شد
+                    </Text>
+                  }
+                />
+              );
+            }
             return (
               <ListRow
                 key={p.start}
-                title={i === 0 ? `امروز، ${short(p.start)}` : short(p.start)}
+                title={i === 0 ? (p.start === r.today ? `امروز، ${short(p.start)}` : `${short(p.start)} (انجام نشده)`) : short(p.start)}
                 subtitle={
                   i === 0
                     ? `${tether(inst)} حساب اقساط (کل دوره) + ${tether(p.usdt)} روزمره (${short(p.start)} تا ${short(p.end)})${
@@ -591,12 +653,16 @@ function AccountGauge({
   now,
   needed,
   spareLabel = 'اضافه دارد',
+  gapLabel = 'کم‌داری',
+  neededLabel = 'باید',
 }: {
   title: string;
   period: string;
   now: number;
   needed: number;
   spareLabel?: string;
+  gapLabel?: string;
+  neededLabel?: string;
 }) {
   const ratio = needed > 0 ? Math.min(1, now / needed) : 1;
   const gap = Math.max(0, needed - now);
@@ -620,12 +686,12 @@ function AccountGauge({
           الان <Toman value={now} />
         </span>
         <span className="flex items-center gap-1 text-fg-muted">
-          باید <Toman value={needed} />
+          {neededLabel} <Toman value={needed} />
         </span>
         <span className={gap > 0 ? 'flex items-center gap-1 text-fg' : 'text-fg-subtle'}>
           {gap > 0 ? (
             <>
-              کم‌داری <Toman value={gap} />
+              {gapLabel} <Toman value={gap} />
             </>
           ) : spare > 0 ? (
             <>

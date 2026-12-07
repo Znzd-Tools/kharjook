@@ -1,10 +1,16 @@
 /**
  * Liquidity check ("چک نقدینگی"). Pure, no I/O, read-only.
  *
- * Answers: how much USDT to sell today, how much of it goes to the
- * installments account and how much to the daily account, and how much USDT is
- * free until the next salary. Account names are roles only (installments /
- * daily); wallets are matched by id.
+ * Answers: how much USDT to sell, how much of it goes to the installments
+ * account and how much to the daily account, and how much USDT is free until
+ * the next salary. Account names are roles only (installments / daily);
+ * wallets are matched by id.
+ *
+ * Cash-out days are fixed, like envelopes: the salary day and every 14 days
+ * after it. On a cash-out day the daily account gets its period's budget; in
+ * between, spending more never asks for more USDT. It only shows the pace.
+ * The one exception: when the installments account cannot pay an obligation
+ * before the salary, the top-up is asked for at once.
  */
 import type {
   Asset,
@@ -45,6 +51,11 @@ export type LiquiditySettings = {
   dailyBudget14d: number;
   /** Margin for spread and USDT price moves. */
   bufferPercent: number;
+  /**
+   * Start (Jalali) of the latest 14-day period whose cash-out the user marked
+   * as done. A period is due until this is on or after its start.
+   */
+  cashedOutPeriodStart?: string | null;
 };
 
 export const DEFAULT_LIQUIDITY_SETTINGS: Omit<LiquiditySettings, 'installmentsWalletId' | 'dailyWalletId' | 'dailyBudget14d'> = {
@@ -133,6 +144,22 @@ export type FundedRow = {
 
 export type DailyPeriod = { start: string; end: string; need: number; usdt: number };
 
+/** The current 14-day period of the daily account and how its spending goes. */
+export type DailyPace = {
+  /** Toman the period's budget allows (a short last period gets its days' share). */
+  budget: number;
+  /** Toman left in the daily account for day-to-day spending (balance − its own obligations). */
+  left: number;
+  /** Days from today to the period's end, today counted. */
+  daysLeft: number;
+  /** Toman per day if `left` is spread over `daysLeft`. */
+  perDay: number;
+  /** Toman the plan expects to be left today: the budget of the days still to come. */
+  expectedLeft: number;
+  /** Toman spent beyond the plan so far (0 when on or under plan). */
+  over: number;
+};
+
 export type PathPoint = { date: string; balance: number; events: { title: string; delta: number }[] };
 
 export type LiquidityWarning =
@@ -146,6 +173,16 @@ export type LiquidityWarning =
 
 export type LiquidityResult = {
   today: string;
+  /** Salary day that started the current cycle. */
+  cycleStart: string;
+  /** The current 14-day period of the daily account (anchored on `cycleStart`). */
+  period: { start: string; end: string };
+  /** True until the user marks this period's cash-out as done. */
+  cashOutDue: boolean;
+  /** Next fixed cash-out day: the next period's start, or the next salary. */
+  nextCashOutDate: string;
+  /** Pace of the current period's day-to-day spending. */
+  dailyPace: DailyPace;
   nextSalaryDate: string;
   /** Whole days from today to `nextSalaryDate`. */
   daysToSalary: number;
@@ -179,9 +216,10 @@ export type LiquidityResult = {
   usdtFree: number;
 
   /**
-   * 14-day periods of day-to-day spending, first one = today. `need` is the
-   * Toman to move in for that period; only the first is cashed today, each
-   * later one is cashed on its `start`. The last one can be short (budget by its days).
+   * 14-day periods of day-to-day spending from the current one to the salary,
+   * anchored on the salary day. `need` is the Toman to put in from USDT for
+   * that period: for the current one, what is cashed now (0 once done); each
+   * later one is cashed on its `start` (an estimate). The last one can be short.
    */
   dailyPeriods: DailyPeriod[];
   /**
@@ -232,6 +270,14 @@ export function nextSalaryDate(today: string, lagDays: number): string {
   return fmt(addDays(jalaaliFromGregorian(gy, gm + 1, 1), lagDays));
 }
 
+/** Salary day that started the cycle `today` is in (the last arrival on or before today). */
+export function prevSalaryDate(today: string, lagDays: number): string {
+  const { gy, gm } = toGregorianParts(parse(today));
+  const thisMonth = fmt(addDays(jalaaliFromGregorian(gy, gm, 1), lagDays));
+  if (today >= thisMonth) return thisMonth;
+  return fmt(addDays(jalaaliFromGregorian(gy, gm - 1, 1), lagDays));
+}
+
 /** First day of the next Jalali month. */
 export function firstOfNextJalaaliMonth(today: string): string {
   const d = parse(today);
@@ -257,6 +303,18 @@ export function computeLiquidity(input: LiquidityInput): LiquidityResult {
   const { today, settings, usdtPrice, usdtAssetId, wallets, transactions } = input;
   const salary = nextSalaryDate(today, settings.salaryLagDays);
   const horizonEnd = addDay(salary, -1);
+  const cycleStart = prevSalaryDate(today, settings.salaryLagDays);
+  // Fixed 14-day periods from the salary day; today is in period `curIdx`.
+  const curIdx = Math.max(0, Math.floor(dayDiff(cycleStart, today) / 14));
+  const periodBounds = (k: number) => {
+    const start = addDay(cycleStart, 14 * k);
+    const fullEnd = addDay(start, 13);
+    return { start, end: fullEnd > horizonEnd ? horizonEnd : fullEnd };
+  };
+  const period = periodBounds(curIdx);
+  const cashOutDue = !(settings.cashedOutPeriodStart && settings.cashedOutPeriodStart >= period.start);
+  const nextPeriodStart = addDay(period.start, 14);
+  const nextCashOutDate = nextPeriodStart <= horizonEnd ? nextPeriodStart : salary;
   const warnings: LiquidityWarning[] = [];
   if (!(usdtPrice > 0)) warnings.push({ kind: 'no-usdt-price' });
 
@@ -437,13 +495,16 @@ export function computeLiquidity(input: LiquidityInput): LiquidityResult {
   const installmentsTopUp = Math.max(0, -lowest);
   const installmentsSpare = Math.max(0, lowest);
 
-  /* ---- 4. daily account (first 14 days) ---- */
+  /* ---- 4. daily account: the current fixed period ---- */
   const budget = settings.dailyBudget14d;
   const dailyIncomes = tomanIncomes('daily');
   const incomeIn = (from: string, to: string) =>
     dailyIncomes.filter((i) => i.date >= from && i.date <= to).reduce((s, i) => s + i.amount, 0);
-  const firstPeriodEnd = addDay(today, 13);
-  const dailyNeedToday = Math.max(0, budget - (balanceOf(dailyId) - dailyObligations) - incomeIn(today, firstPeriodEnd));
+  const periodDays = dayDiff(period.start, period.end) + 1;
+  const periodBudget = (budget * periodDays) / 14;
+  const dailyLeft = balanceOf(dailyId) - dailyObligations;
+  // Only on a cash-out (until marked done) does the daily account get money.
+  const dailyNeedToday = cashOutDue ? Math.max(0, periodBudget - dailyLeft - incomeIn(today, period.end)) : 0;
   // Money already in the installments account beyond its own need is moved
   // first; only the rest is cashed from USDT.
   const transferToDaily = Math.min(installmentsSpare, dailyNeedToday);
@@ -470,18 +531,28 @@ export function computeLiquidity(input: LiquidityInput): LiquidityResult {
     { date: installmentsPath[0]!.date, balance: installmentsPath[0]!.balance }
   );
 
-  /* ---- 4b. daily account, later periods ---- */
+  // Pace inside the current period: what the plan expects to be left today.
+  const daysLeft = dayDiff(today, period.end) + 1;
+  const expectedLeft = (periodBudget * daysLeft) / periodDays;
+  const dailyLeftAfter = dailyLeft + transferToDaily + dailyTopUp + incomeIn(today, today);
+  const dailyPace: DailyPace = {
+    budget: periodBudget,
+    left: dailyLeftAfter,
+    daysLeft,
+    perDay: daysLeft > 0 ? Math.max(0, dailyLeftAfter) / daysLeft : 0,
+    expectedLeft,
+    over: cashOutDue ? 0 : Math.max(0, expectedLeft - dailyLeftAfter - incomeIn(addDay(today, 1), period.end)),
+  };
+
+  /* ---- 4b. daily account, later periods (estimates) ---- */
   // Later periods run to the day before the salary; a short last one gets its days' share of the budget.
   let dailyReserveLater = 0;
   const dailyPeriods: DailyPeriod[] = [
-    { start: today, end: firstPeriodEnd, need: dailyTopUp, usdt: toTether(dailyTopUp, usdtPrice, settings.bufferPercent) },
+    { start: period.start, end: period.end, need: dailyTopUp, usdt: toTether(dailyTopUp, usdtPrice, settings.bufferPercent) },
   ];
-  for (let k = 1; ; k++) {
-    const start = addDay(today, 14 * k);
+  for (let k = curIdx + 1; ; k++) {
+    const { start, end } = periodBounds(k);
     if (start > horizonEnd) break;
-    const fullEnd = addDay(start, 13);
-    // The last period can be short: it gets the budget of its days only.
-    const end = fullEnd > horizonEnd ? horizonEnd : fullEnd;
     const days = dayDiff(start, end) + 1;
     const need = Math.max(0, (budget * days) / 14 - incomeIn(start, end));
     dailyReserveLater += need;
@@ -503,7 +574,7 @@ export function computeLiquidity(input: LiquidityInput): LiquidityResult {
   if (usdtFree < -EPS) warnings.push({ kind: 'usdt-negative', amount: usdtFree });
 
   return {
-    today, nextSalaryDate: salary, daysToSalary: dayDiff(today, salary), horizonEnd,
+    today, cycleStart, period, cashOutDue, nextCashOutDate, dailyPace, nextSalaryDate: salary, daysToSalary: dayDiff(today, salary), horizonEnd,
     installmentsTopUp, installmentsSpare, transferToDaily, dailyTopUp, dailyReserveLater,
     dailyPeriods,
     installmentsNeeded: balanceOf(instId) + installmentsTopUp - installmentsSpare,

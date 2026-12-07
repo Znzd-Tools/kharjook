@@ -5,6 +5,7 @@ import {
   firstOfNextJalaaliMonth,
   lastFundingDayOnOrBefore,
   nextSalaryDate,
+  prevSalaryDate,
   budgetCategoryIds,
   suggestDailyBudget,
   type ExpectedIncome,
@@ -36,6 +37,11 @@ describe('dates', () => {
     expect(lastFundingDayOnOrBefore('1405/10/20', 14)).toBe('1405/10/14');
     expect(lastFundingDayOnOrBefore('1405/10/12', 14)).toBe('1405/09/14');
     expect(lastFundingDayOnOrBefore('1405/10/14', 14)).toBe('1405/10/14');
+  });
+  it('salary day that started the current cycle', () => {
+    expect(prevSalaryDate(TODAY, 3)).toBe('1405/09/13'); // 4 Dec
+    expect(prevSalaryDate('1405/09/13', 3)).toBe('1405/09/13');
+    expect(prevSalaryDate('1405/09/12', 3)).toBe('1405/08/13'); // 4 Nov
   });
   it('first of next Jalali month', () => {
     expect(firstOfNextJalaaliMonth(TODAY)).toBe('1405/10/01');
@@ -106,14 +112,18 @@ describe('acceptance: 15 Azar 1405', () => {
     expect(r.dailyTopUp / M).toBeCloseTo(24.54, 2);
     expect(r.usdtForDaily).toBe(83);
     expect(r.usdtToSell).toBe(208);
-    expect(r.dailyReserveLater / M).toBeCloseTo(3 + 25 / 14, 5);
-    expect(r.usdtReserveLater).toBe(17); // 29 Azar period ≈ 10 + the last day ≈ 6
+    expect(r.dailyReserveLater / M).toBeCloseTo(3 + (25 * 3) / 14, 5);
+    expect(r.usdtReserveLater).toBe(29); // 27 Azar period (3 M after the project salary) + the last 3 days
   });
-  it('daily periods: today, then 29 Azar (22 M project salary lands inside it)', () => {
-    expect(r.dailyPeriods.map((p) => [p.start, p.end])).toEqual([['1405/09/15', '1405/09/28'], ['1405/09/29', '1405/10/12'], ['1405/10/13', '1405/10/13']]);
+  it('daily periods are fixed from the salary day (13 Azar), not from today', () => {
+    expect(r.cycleStart).toBe('1405/09/13');
+    expect(r.period).toEqual({ start: '1405/09/13', end: '1405/09/26' });
+    expect(r.cashOutDue).toBe(true);
+    expect(r.nextCashOutDate).toBe('1405/09/27');
+    expect(r.dailyPeriods.map((p) => [p.start, p.end])).toEqual([['1405/09/13', '1405/09/26'], ['1405/09/27', '1405/10/10'], ['1405/10/11', '1405/10/13']]);
     expect(r.dailyPeriods[0]!.need).toBeCloseTo(r.dailyTopUp, 5);
-    expect(r.dailyPeriods[1]!.need / M).toBeCloseTo(3, 5);
-    expect(r.dailyPeriods[2]!.need / M).toBeCloseTo(25 / 14, 5); // the last single day gets 1/14 of the budget
+    expect(r.dailyPeriods[1]!.need / M).toBeCloseTo(3, 5); // the 22 M project salary lands inside it
+    expect(r.dailyPeriods[2]!.need / M).toBeCloseTo((25 * 3) / 14, 5); // a short last period gets its days' share
     expect(r.installmentsNeeded / M).toBeCloseTo(66.43 + 37.02, 1);
     expect(r.dailyNeeded / M).toBeCloseTo(25, 2);
   });
@@ -127,6 +137,54 @@ describe('acceptance: 15 Azar 1405', () => {
   it('no sale needed when the accounts are full', () => {
     const rich = computeLiquidity({ ...input, wallets: input.wallets.map((w) => ((w as { id: string }).id === 'inst' ? wallet('inst', 500 * M) : (w as { id: string }).id === 'daily' ? wallet('daily', 30 * M) : w)) });
     expect(rich.usdtToSell).toBe(0);
+  });
+});
+
+describe('fixed cash-out days', () => {
+  const s = { installmentsWalletId: 'inst', dailyWalletId: 'daily', fundingDay: 14, chequeLeadDays: 2, salaryLagDays: 3, dailyBudget14d: 28 * M, bufferPercent: 0 };
+  const base: LiquidityInput = {
+    today: '1405/09/20', settings: s, usdtPrice: 300_000, usdtAssetId: 'usdt', usdtHoldings: 1000,
+    wallets: [wallet('inst', 50 * M), wallet('daily', 10 * M)],
+    transactions: [tx({ type: 'INCOME', date_string: '1405/01/01', target_asset_id: 'usdt', target_amount: 1000 })],
+    checks: [], subscriptions: [], incomes: [], loans: [loan('l', 'inst')],
+    installments: [inst('a', 'l', '1405/09/30', 50 * M)],
+  };
+  const done = { ...s, cashedOutPeriodStart: '1405/09/13' };
+
+  it('before the cash-out is marked done, the period is still due', () => {
+    const r = computeLiquidity(base);
+    expect(r.cashOutDue).toBe(true);
+    expect(r.dailyTopUp / M).toBeCloseTo(18, 5);
+  });
+  it('after the cash-out, spending more never asks for more USDT', () => {
+    const a = computeLiquidity({ ...base, settings: done });
+    const b = computeLiquidity({ ...base, settings: done, wallets: [wallet('inst', 50 * M), wallet('daily', 2 * M)] });
+    expect(a.cashOutDue).toBe(false);
+    expect(a.dailyTopUp).toBe(0);
+    expect(a.transferToDaily).toBe(0);
+    expect(a.usdtToSell).toBe(0);
+    expect(b.usdtToSell).toBe(0);
+    expect(a.nextCashOutDate).toBe('1405/09/27');
+  });
+  it('the pace shows overspending instead', () => {
+    const r = computeLiquidity({ ...base, settings: done, wallets: [wallet('inst', 50 * M), wallet('daily', 2 * M)] });
+    // 7 of 14 days left (20 to 26 Azar): the plan expects 14 M left, 2 M is left.
+    expect(r.dailyPace.daysLeft).toBe(7);
+    expect(r.dailyPace.expectedLeft / M).toBeCloseTo(14, 5);
+    expect(r.dailyPace.over / M).toBeCloseTo(12, 5);
+    expect(r.dailyPace.perDay / M).toBeCloseTo(2 / 7, 5);
+    expect(computeLiquidity({ ...base, settings: done, wallets: [wallet('inst', 50 * M), wallet('daily', 20 * M)] }).dailyPace.over).toBe(0);
+  });
+  it('the installments account still asks at once when it cannot pay', () => {
+    const r = computeLiquidity({ ...base, settings: done, wallets: [wallet('inst', 40 * M), wallet('daily', 10 * M)] });
+    expect(r.cashOutDue).toBe(false);
+    expect(r.installmentsTopUp / M).toBeCloseTo(10, 5);
+    expect(r.usdtToSell).toBe(34);
+  });
+  it('the next period is due again on its start', () => {
+    const r = computeLiquidity({ ...base, today: '1405/09/27', settings: done });
+    expect(r.period.start).toBe('1405/09/27');
+    expect(r.cashOutDue).toBe(true);
   });
 });
 
