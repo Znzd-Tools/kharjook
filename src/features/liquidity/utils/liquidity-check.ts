@@ -533,28 +533,55 @@ export function defaultIncomes(input: {
   return out;
 }
 
+/** Expense categories that are one-offs, not day-to-day spending. A category and everything under it. */
+export const BUDGET_EXCLUDED_CATEGORY_NAMES = ['هدیه و مناسبت', 'هدیه', 'سفر'] as const;
+
+/** Ids of the excluded expense categories and of all their sub-categories. */
+export function budgetExcludedCategoryIds(
+  categories: { id: string; name: string; kind: string; parent_id: string | null }[]
+): Set<string> {
+  const expense = categories.filter((c) => c.kind === 'expense');
+  const out = new Set(expense.filter((c) => (BUDGET_EXCLUDED_CATEGORY_NAMES as readonly string[]).includes(c.name.trim())).map((c) => c.id));
+  // Children of an excluded category (one level at a time, so any depth works).
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const c of expense) {
+      if (c.parent_id && out.has(c.parent_id) && !out.has(c.id)) {
+        out.add(c.id);
+        changed = true;
+      }
+    }
+  }
+  return out;
+}
+
 /**
- * Suggested `dailyBudget14d`: spending of the last 8 weeks paid from the daily
- * account, times 2 weeks. Payments of installments, cheques and subscriptions
- * (`deadlineTxIds`) are left out: they are counted as deadlines already, so
- * they must not be counted again in the day-to-day budget. Null when there is
- * too little data (the page then asks the user).
+ * Suggested `dailyBudget14d`: the average 14-day spending of the last 3 months
+ * paid from the daily account. Left out: payments of installments, cheques and
+ * subscriptions (`deadlineTxIds`, counted as deadlines already) and the
+ * one-off categories (`excludedCategoryIds`). The average runs over the whole
+ * window, not over the days that had spending; with less than 3 months of
+ * history it runs from the first expense. Null when there is too little data
+ * (under 5 rows or under 4 weeks), and the page then asks the user.
  */
 export function suggestDailyBudget(input: {
   today: string;
   dailyWalletId: string;
-  transactions: Pick<Transaction, 'id' | 'type' | 'date_string' | 'source_wallet_id' | 'source_amount'>[];
+  transactions: Pick<Transaction, 'id' | 'type' | 'date_string' | 'source_wallet_id' | 'source_amount' | 'category_id'>[];
   deadlineTxIds: ReadonlySet<string>;
+  excludedCategoryIds: ReadonlySet<string>;
 }): number | null {
-  const since = addDay(input.today, -56);
-  const rows = input.transactions.filter(
-    (t) =>
-      t.type === 'EXPENSE' && t.source_wallet_id === input.dailyWalletId && t.date_string >= since && t.date_string <= input.today &&
-      !input.deadlineTxIds.has(t.id)
+  const since = fmt(addIntervalDate(parse(input.today), -3, 'month'));
+  const inWindow = input.transactions.filter(
+    (t) => t.type === 'EXPENSE' && t.source_wallet_id === input.dailyWalletId && t.date_string >= since && t.date_string <= input.today
+  );
+  const rows = inWindow.filter(
+    (t) => !input.deadlineTxIds.has(t.id) && !(t.category_id && input.excludedCategoryIds.has(t.category_id))
   );
   if (rows.length < 5) return null;
-  const earliest = rows.reduce((m, t) => (t.date_string < m ? t.date_string : m), rows[0]!.date_string);
-  if (dayDiff(earliest, input.today) < 28) return null;
+  const first = inWindow.reduce((m, t) => (t.date_string < m ? t.date_string : m), inWindow[0]!.date_string);
+  const days = dayDiff(first, input.today) + 1;
+  if (days < 28) return null;
   const total = rows.reduce((s, t) => s + (Number(t.source_amount) || 0), 0);
-  return Math.round(total / 4);
+  return Math.round((total / days) * 14);
 }

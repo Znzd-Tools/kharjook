@@ -5,6 +5,7 @@ import {
   firstOfNextJalaaliMonth,
   lastFundingDayOnOrBefore,
   nextSalaryDate,
+  budgetExcludedCategoryIds,
   suggestDailyBudget,
   type ExpectedIncome,
   type LiquidityInput,
@@ -228,14 +229,40 @@ describe('default incomes and budget', () => {
       { id: 'project', label: 'حقوق پروژه', currency: 'irt', amount: 22 * M, date: '1405/10/01', destination: 'daily' },
     ]);
   });
-  it('daily budget: 8-week average × 2 weeks, deadline payments left out; null with too little data', () => {
-    const rows = ['1405/07/25', '1405/08/05', '1405/08/15', '1405/08/25', '1405/09/05', '1405/09/10'].map((date_string, i) => ({
-      id: `t${i}`, type: 'EXPENSE' as const, date_string, source_wallet_id: 'daily', source_amount: 8 * M,
-    }));
-    const none = new Set<string>();
-    expect(suggestDailyBudget({ today: TODAY, dailyWalletId: 'daily', transactions: rows.slice(0, 2), deadlineTxIds: none })).toBeNull();
-    expect(suggestDailyBudget({ today: TODAY, dailyWalletId: 'daily', transactions: rows, deadlineTxIds: none })).toBe(12 * M);
-    // one of the six rows is an installment payment (e.g. a dowry installment): it is not budget
-    expect(suggestDailyBudget({ today: TODAY, dailyWalletId: 'daily', transactions: rows, deadlineTxIds: new Set(['t1']) })).toBe(10 * M);
+  it('excluded categories: gifts and travel with everything under them', () => {
+    const cats = [
+      { id: 'g', name: 'هدیه و مناسبت', kind: 'expense', parent_id: null },
+      { id: 'g1', name: 'شیرینی', kind: 'expense', parent_id: 'g' },
+      { id: 'g2', name: 'هدیه', kind: 'expense', parent_id: 'g' },
+      { id: 't', name: 'سفر', kind: 'expense', parent_id: null },
+      { id: 't1', name: 'بلیط', kind: 'expense', parent_id: 't' },
+      { id: 'f', name: 'خوراک', kind: 'expense', parent_id: null },
+      { id: 'f1', name: 'غذا', kind: 'expense', parent_id: 'f' },
+      { id: 'ig', name: 'هدیه', kind: 'income', parent_id: null }, // income: untouched
+    ];
+    expect([...budgetExcludedCategoryIds(cats)].sort()).toEqual(['g', 'g1', 'g2', 't', 't1']);
+  });
+  describe('daily budget suggestion', () => {
+    // 6 rows of 9 M over 3 months (1405/06/15 … 1405/09/15 = 93 days)
+    const row = (id: string, date_string: string, amount: number, category_id: string | null = null) =>
+      ({ id, type: 'EXPENSE' as const, date_string, source_wallet_id: 'daily', source_amount: amount, category_id });
+    const rows = [
+      row('a', '1405/06/20', 9 * M), row('b', '1405/07/10', 9 * M), row('c', '1405/07/30', 9 * M),
+      row('d', '1405/08/15', 9 * M), row('e', '1405/09/05', 9 * M), row('f', '1405/09/10', 9 * M),
+    ];
+    const base = { today: TODAY, dailyWalletId: 'daily', deadlineTxIds: new Set<string>(), excludedCategoryIds: new Set<string>() };
+    it('average over the whole 3-month window, per 14 days', () => {
+      // first expense 1405/06/20 → 87 days (Jalali months 6 has 31, 7–9 have 30)
+      expect(suggestDailyBudget({ ...base, transactions: rows })).toBe(Math.round((54 * M / 87) * 14));
+    });
+    it('too little data → null', () => {
+      expect(suggestDailyBudget({ ...base, transactions: rows.slice(0, 2) })).toBeNull();
+      expect(suggestDailyBudget({ ...base, transactions: [row('x', '1405/09/10', M), ...rows.slice(4)] })).toBeNull();
+    });
+    it('leaves out paid deadlines and one-off categories, but they still set the window start', () => {
+      const withGift = [...rows, row('g', '1405/06/16', 100 * M, 'gift'), row('h', '1405/08/01', 4 * M)];
+      const out = suggestDailyBudget({ ...base, transactions: withGift, deadlineTxIds: new Set(['h']), excludedCategoryIds: new Set(['gift']) });
+      expect(out).toBe(Math.round((54 * M / 91) * 14)); // window starts at the (excluded) 1405/06/16 row
+    });
   });
 });

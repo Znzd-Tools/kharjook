@@ -34,6 +34,7 @@ import {
   computeLiquidity,
   defaultIncomes,
   nextSalaryDate,
+  budgetExcludedCategoryIds,
   suggestDailyBudget,
   type ExpectedIncome,
   type IncomeDestination,
@@ -129,13 +130,15 @@ export function LiquidityView() {
     return ids;
   }, [installments, checks, subPayTxIds]);
 
+  const excludedCategoryIds = useMemo(() => budgetExcludedCategoryIds(categories), [categories]);
+
   const suggestion = useMemo(
     () =>
       walletOk(stored.dailyWalletId) && subPayTxIds
-        ? suggestDailyBudget({ today, dailyWalletId: stored.dailyWalletId!, transactions, deadlineTxIds })
+        ? suggestDailyBudget({ today, dailyWalletId: stored.dailyWalletId!, transactions, deadlineTxIds, excludedCategoryIds })
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [today, stored.dailyWalletId, transactions, irtWallets, deadlineTxIds, subPayTxIds]
+    [today, stored.dailyWalletId, transactions, irtWallets, deadlineTxIds, excludedCategoryIds, subPayTxIds]
   );
   // The user confirms the budget: a suggestion is never used on its own.
   const budget = stored.dailyBudget14d ?? null;
@@ -219,12 +222,12 @@ export function LiquidityView() {
         <div className="space-y-3 rounded-card bg-panel p-4">
           <Text variant="title">بودجه‌ی روزمره</Text>
           <Text variant="callout" tone="muted">
-            خرج روزمره‌ات برای هر ۱۴ روز چقدر است؟ قسط، چک و اشتراک جدا حساب می‌شوند و اینجا نیایند.
+            خرج روزمره‌ات برای هر ۱۴ روز چقدر است؟ قسط، چک، اشتراک، هدیه و سفر جدا حساب می‌شوند و اینجا نیایند.
           </Text>
           {suggestion != null ? (
             <div className="space-y-2 rounded-card bg-sunken p-3">
               <Text variant="caption" tone="muted">
-                پیشنهاد، از خرج ۸ هفته‌ی گذشته‌ی حساب روزمره (بدون قسط، چک و اشتراک)
+                پیشنهاد: میانگین ۳ ماه اخیر خرج حساب روزمره، بدون قسط، چک، اشتراک، هدیه و سفر
               </Text>
               <Toman value={suggestion} />
               <Button size="sm" onClick={() => update({ dailyBudget14d: suggestion })}>
@@ -233,7 +236,7 @@ export function LiquidityView() {
             </div>
           ) : (
             <Text variant="caption" tone="subtle">
-              برای پیشنهاد، داده‌ی ۸ هفته‌ی گذشته کافی نیست.
+              برای پیشنهاد، داده‌ی ۳ ماه اخیر کافی نیست.
             </Text>
           )}
           <Field label="یا خودت وارد کن">
@@ -534,7 +537,7 @@ export function LiquidityView() {
             {suggestion != null && Math.round(suggestion) !== Math.round(budget) && (
               <div className="mt-2 flex items-center justify-between gap-2 rounded-card bg-sunken p-3">
                 <span className="flex items-center gap-1 text-caption text-fg-muted">
-                  پیشنهاد (۸ هفته، بدون قسط و چک و اشتراک): <Toman value={suggestion} />
+                  پیشنهاد (میانگین ۳ ماه، بدون قسط، چک، اشتراک، هدیه و سفر): <Toman value={suggestion} />
                 </span>
                 <Button size="sm" variant="secondary" onClick={() => update({ dailyBudget14d: suggestion })}>
                   بگذار همین
