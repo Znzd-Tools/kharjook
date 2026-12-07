@@ -534,18 +534,23 @@ export function defaultIncomes(input: {
 }
 
 /**
- * First value of `dailyBudget14d`: average spending of the last 8 weeks paid
- * from the daily account, times 2 weeks. Null when there is too little data
- * (the page then asks the user).
+ * Suggested `dailyBudget14d`: spending of the last 8 weeks paid from the daily
+ * account, times 2 weeks. Payments of installments, cheques and subscriptions
+ * (`deadlineTxIds`) are left out: they are counted as deadlines already, so
+ * they must not be counted again in the day-to-day budget. Null when there is
+ * too little data (the page then asks the user).
  */
 export function suggestDailyBudget(input: {
   today: string;
   dailyWalletId: string;
-  transactions: Pick<Transaction, 'type' | 'date_string' | 'source_wallet_id' | 'source_amount'>[];
+  transactions: Pick<Transaction, 'id' | 'type' | 'date_string' | 'source_wallet_id' | 'source_amount'>[];
+  deadlineTxIds: ReadonlySet<string>;
 }): number | null {
   const since = addDay(input.today, -56);
   const rows = input.transactions.filter(
-    (t) => t.type === 'EXPENSE' && t.source_wallet_id === input.dailyWalletId && t.date_string >= since && t.date_string <= input.today
+    (t) =>
+      t.type === 'EXPENSE' && t.source_wallet_id === input.dailyWalletId && t.date_string >= since && t.date_string <= input.today &&
+      !input.deadlineTxIds.has(t.id)
   );
   if (rows.length < 5) return null;
   const earliest = rows.reduce((m, t) => (t.date_string < m ? t.date_string : m), rows[0]!.date_string);

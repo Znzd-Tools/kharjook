@@ -228,11 +228,14 @@ describe('default incomes and budget', () => {
       { id: 'project', label: 'حقوق پروژه', currency: 'irt', amount: 22 * M, date: '1405/10/01', destination: 'daily' },
     ]);
   });
-  it('daily budget: 8-week average × 2 weeks; null with too little data', () => {
-    const rows = ['1405/07/25', '1405/08/05', '1405/08/15', '1405/08/25', '1405/09/05', '1405/09/10'].map((date_string) => ({
-      type: 'EXPENSE' as const, date_string, source_wallet_id: 'daily', source_amount: 8 * M,
+  it('daily budget: 8-week average × 2 weeks, deadline payments left out; null with too little data', () => {
+    const rows = ['1405/07/25', '1405/08/05', '1405/08/15', '1405/08/25', '1405/09/05', '1405/09/10'].map((date_string, i) => ({
+      id: `t${i}`, type: 'EXPENSE' as const, date_string, source_wallet_id: 'daily', source_amount: 8 * M,
     }));
-    expect(suggestDailyBudget({ today: TODAY, dailyWalletId: 'daily', transactions: rows.slice(0, 2) })).toBeNull();
-    expect(suggestDailyBudget({ today: TODAY, dailyWalletId: 'daily', transactions: rows })).toBe(12 * M);
+    const none = new Set<string>();
+    expect(suggestDailyBudget({ today: TODAY, dailyWalletId: 'daily', transactions: rows.slice(0, 2), deadlineTxIds: none })).toBeNull();
+    expect(suggestDailyBudget({ today: TODAY, dailyWalletId: 'daily', transactions: rows, deadlineTxIds: none })).toBe(12 * M);
+    // one of the six rows is an installment payment (e.g. a dowry installment): it is not budget
+    expect(suggestDailyBudget({ today: TODAY, dailyWalletId: 'daily', transactions: rows, deadlineTxIds: new Set(['t1']) })).toBe(10 * M);
   });
 });

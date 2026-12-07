@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { supabase } from '@/shared/lib/supabase/client';
 import {
   Amount,
   AmountField,
@@ -92,6 +93,20 @@ export function LiquidityView() {
   const { usdRate } = useUI();
   const { loans, installments, isLoading } = useMoneyPlanData();
   const [budgetDraft, setBudgetDraft] = useState('');
+  // Transactions that paid a subscription: deadlines, so not day-to-day spending.
+  const [subPayTxIds, setSubPayTxIds] = useState<string[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void supabase
+      .from('subscription_payments')
+      .select('transaction_id')
+      .then(({ data }) => {
+        if (live) setSubPayTxIds((data ?? []).map((r) => r.transaction_id as string));
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
   const { stored, settings, update, ready } = useLiquiditySettings();
   const today = useMemo(() => formatJalaali(todayJalaali()), []);
   const [override, setOverride] = useState<ExpectedIncome[] | null>(null);
@@ -105,12 +120,25 @@ export function LiquidityView() {
   const walletOk = (id: string | undefined) => !!id && irtWallets.some((w) => w.id === id);
   const walletsReady = walletOk(stored.installmentsWalletId) && walletOk(stored.dailyWalletId) && stored.installmentsWalletId !== stored.dailyWalletId;
 
+  // Paid installments, cheques and subscriptions are counted as deadlines, never as day-to-day spending.
+  const deadlineTxIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const i of installments) if (i.paid_transaction_id) ids.add(i.paid_transaction_id);
+    for (const c of checks) if (c.paid_transaction_id) ids.add(c.paid_transaction_id);
+    for (const id of subPayTxIds ?? []) ids.add(id);
+    return ids;
+  }, [installments, checks, subPayTxIds]);
+
   const suggestion = useMemo(
-    () => (walletOk(stored.dailyWalletId) ? suggestDailyBudget({ today, dailyWalletId: stored.dailyWalletId!, transactions }) : null),
+    () =>
+      walletOk(stored.dailyWalletId) && subPayTxIds
+        ? suggestDailyBudget({ today, dailyWalletId: stored.dailyWalletId!, transactions, deadlineTxIds })
+        : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [today, stored.dailyWalletId, transactions, irtWallets]
+    [today, stored.dailyWalletId, transactions, irtWallets, deadlineTxIds, subPayTxIds]
   );
-  const budget = stored.dailyBudget14d ?? suggestion;
+  // The user confirms the budget: a suggestion is never used on its own.
+  const budget = stored.dailyBudget14d ?? null;
 
   const defaults = useMemo(
     () =>
@@ -144,7 +172,7 @@ export function LiquidityView() {
     });
   }, [walletsReady, budget, today, settings, stored.installmentsWalletId, stored.dailyWalletId, usdt, usdRate, wallets, transactions, checks, loans, installments, activeSubscriptions, incomes, assets]);
 
-  if (!ready || isLoading || !isDataSettled) {
+  if (!ready || isLoading || !isDataSettled || subPayTxIds === null) {
     return (
       <div className="space-y-3 px-(--ds-gutter) pt-1">
         <Skeleton className="h-56 rounded-card" />
@@ -191,9 +219,26 @@ export function LiquidityView() {
         <div className="space-y-3 rounded-card bg-panel p-4">
           <Text variant="title">بودجه‌ی روزمره</Text>
           <Text variant="callout" tone="muted">
-            برای ۸ هفته‌ی گذشته داده‌ی کافی از خرج حساب روزمره نیست. خرج روزمره‌ات برای هر ۱۴ روز چقدر است؟
+            خرج روزمره‌ات برای هر ۱۴ روز چقدر است؟ قسط، چک و اشتراک جدا حساب می‌شوند و اینجا نیایند.
           </Text>
-          <AmountField aria-label="بودجه‌ی ۱۴ روزه" value={budgetDraft} onValueChange={setBudgetDraft} />
+          {suggestion != null ? (
+            <div className="space-y-2 rounded-card bg-sunken p-3">
+              <Text variant="caption" tone="muted">
+                پیشنهاد، از خرج ۸ هفته‌ی گذشته‌ی حساب روزمره (بدون قسط، چک و اشتراک)
+              </Text>
+              <Toman value={suggestion} />
+              <Button size="sm" onClick={() => update({ dailyBudget14d: suggestion })}>
+                بگذار همین
+              </Button>
+            </div>
+          ) : (
+            <Text variant="caption" tone="subtle">
+              برای پیشنهاد، داده‌ی ۸ هفته‌ی گذشته کافی نیست.
+            </Text>
+          )}
+          <Field label="یا خودت وارد کن">
+            <AmountField aria-label="بودجه‌ی ۱۴ روزه" value={budgetDraft} onValueChange={setBudgetDraft} />
+          </Field>
           <Button disabled={!(Number(budgetDraft) > 0)} onClick={() => update({ dailyBudget14d: Number(budgetDraft) })}>
             ثبت بودجه
           </Button>
@@ -486,6 +531,16 @@ export function LiquidityView() {
             <Field label="خرج روزمره برای هر ۱۴ روز">
               <AmountField aria-label="بودجه‌ی ۱۴ روزه" value={String(budget)} onValueChange={(v) => update({ dailyBudget14d: Number(v) || 0 })} />
             </Field>
+            {suggestion != null && Math.round(suggestion) !== Math.round(budget) && (
+              <div className="mt-2 flex items-center justify-between gap-2 rounded-card bg-sunken p-3">
+                <span className="flex items-center gap-1 text-caption text-fg-muted">
+                  پیشنهاد (۸ هفته، بدون قسط و چک و اشتراک): <Toman value={suggestion} />
+                </span>
+                <Button size="sm" variant="secondary" onClick={() => update({ dailyBudget14d: suggestion })}>
+                  بگذار همین
+                </Button>
+              </div>
+            )}
           </Disclosure>
 
           <Disclosure title="تنظیمات">
