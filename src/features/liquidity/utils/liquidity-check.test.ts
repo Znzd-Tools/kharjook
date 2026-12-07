@@ -5,7 +5,7 @@ import {
   firstOfNextJalaaliMonth,
   lastFundingDayOnOrBefore,
   nextSalaryDate,
-  budgetExcludedCategoryIds,
+  budgetCategoryIds,
   suggestDailyBudget,
   type ExpectedIncome,
   type LiquidityInput,
@@ -229,28 +229,31 @@ describe('default incomes and budget', () => {
       { id: 'project', label: 'حقوق پروژه', currency: 'irt', amount: 22 * M, date: '1405/10/01', destination: 'daily' },
     ]);
   });
-  it('excluded categories: gifts and travel with everything under them', () => {
+  it('budget categories: the eight day-to-day groups with everything under them', () => {
     const cats = [
-      { id: 'g', name: 'هدیه و مناسبت', kind: 'expense', parent_id: null },
-      { id: 'g1', name: 'شیرینی', kind: 'expense', parent_id: 'g' },
-      { id: 'g2', name: 'هدیه', kind: 'expense', parent_id: 'g' },
-      { id: 't', name: 'سفر', kind: 'expense', parent_id: null },
-      { id: 't1', name: 'بلیط', kind: 'expense', parent_id: 't' },
       { id: 'f', name: 'خوراک', kind: 'expense', parent_id: null },
       { id: 'f1', name: 'غذا', kind: 'expense', parent_id: 'f' },
-      { id: 'ig', name: 'هدیه', kind: 'income', parent_id: null }, // income: untouched
+      { id: 'h', name: 'خانه', kind: 'expense', parent_id: null },
+      { id: 'h1', name: 'اجاره', kind: 'expense', parent_id: 'h' },
+      { id: 'r', name: 'رفت‌وآمد', kind: 'expense', parent_id: null },
+      { id: 'r1', name: 'تاکسی آنلاین', kind: 'expense', parent_id: 'r' },
+      { id: 'g', name: 'هدیه و مناسبت', kind: 'expense', parent_id: null },
+      { id: 'g1', name: 'هدیه', kind: 'expense', parent_id: 'g' },
+      { id: 't', name: 'سفر', kind: 'expense', parent_id: null },
+      { id: 's', name: 'اشتراک‌ها', kind: 'expense', parent_id: null },
+      { id: 'ig', name: 'خوراک', kind: 'income', parent_id: null }, // income: untouched
     ];
-    expect([...budgetExcludedCategoryIds(cats)].sort()).toEqual(['g', 'g1', 'g2', 't', 't1']);
+    expect([...budgetCategoryIds(cats)].sort()).toEqual(['f', 'f1', 'h', 'h1', 'r', 'r1']);
   });
   describe('daily budget suggestion', () => {
     // 6 rows of 9 M over 3 months (1405/06/15 … 1405/09/15 = 93 days)
-    const row = (id: string, date_string: string, amount: number, category_id: string | null = null) =>
+    const row = (id: string, date_string: string, amount: number, category_id: string | null = 'food') =>
       ({ id, type: 'EXPENSE' as const, date_string, source_wallet_id: 'daily', source_amount: amount, category_id });
     const rows = [
       row('a', '1405/06/20', 9 * M), row('b', '1405/07/10', 9 * M), row('c', '1405/07/30', 9 * M),
       row('d', '1405/08/15', 9 * M), row('e', '1405/09/05', 9 * M), row('f', '1405/09/10', 9 * M),
     ];
-    const base = { today: TODAY, dailyWalletId: 'daily', deadlineTxIds: new Set<string>(), excludedCategoryIds: new Set<string>() };
+    const base = { today: TODAY, dailyWalletId: 'daily', deadlineTxIds: new Set<string>(), categoryIds: new Set(['food']) };
     it('average over the whole 3-month window, per 14 days', () => {
       // first expense 1405/06/20 → 87 days (Jalali months 6 has 31, 7–9 have 30)
       expect(suggestDailyBudget({ ...base, transactions: rows })).toBe(Math.round((54 * M / 87) * 14));
@@ -259,9 +262,9 @@ describe('default incomes and budget', () => {
       expect(suggestDailyBudget({ ...base, transactions: rows.slice(0, 2) })).toBeNull();
       expect(suggestDailyBudget({ ...base, transactions: [row('x', '1405/09/10', M), ...rows.slice(4)] })).toBeNull();
     });
-    it('leaves out paid deadlines and one-off categories, but they still set the window start', () => {
-      const withGift = [...rows, row('g', '1405/06/16', 100 * M, 'gift'), row('h', '1405/08/01', 4 * M)];
-      const out = suggestDailyBudget({ ...base, transactions: withGift, deadlineTxIds: new Set(['h']), excludedCategoryIds: new Set(['gift']) });
+    it('counts only budget categories and leaves out paid deadlines; the others still set the window start', () => {
+      const withGift = [...rows, row('g', '1405/06/16', 100 * M, 'gift'), row('n', '1405/08/02', 7 * M, null), row('h', '1405/08/01', 4 * M)];
+      const out = suggestDailyBudget({ ...base, transactions: withGift, deadlineTxIds: new Set(['h']) });
       expect(out).toBe(Math.round((54 * M / 91) * 14)); // window starts at the (excluded) 1405/06/16 row
     });
   });

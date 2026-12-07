@@ -533,16 +533,19 @@ export function defaultIncomes(input: {
   return out;
 }
 
-/** Expense categories that are one-offs, not day-to-day spending. A category and everything under it. */
-export const BUDGET_EXCLUDED_CATEGORY_NAMES = ['هدیه و مناسبت', 'هدیه', 'سفر'] as const;
+/** Expense categories that make up day-to-day spending. A category counts with everything under it. */
+export const BUDGET_CATEGORY_NAMES = ['خوراک', 'خانه', 'ماشین', 'رفت‌وآمد', 'سلامت و زیبایی', 'خرید شخصی', 'تفریح', 'مالی'] as const;
 
-/** Ids of the excluded expense categories and of all their sub-categories. */
-export function budgetExcludedCategoryIds(
+/** Ids of the budget categories and of all their sub-categories. */
+export function budgetCategoryIds(
   categories: { id: string; name: string; kind: string; parent_id: string | null }[]
 ): Set<string> {
   const expense = categories.filter((c) => c.kind === 'expense');
-  const out = new Set(expense.filter((c) => (BUDGET_EXCLUDED_CATEGORY_NAMES as readonly string[]).includes(c.name.trim())).map((c) => c.id));
-  // Children of an excluded category (one level at a time, so any depth works).
+  const roots = (BUDGET_CATEGORY_NAMES as readonly string[]).map((n) => n.replace(/\u200c/g, ''));
+  const out = new Set(
+    expense.filter((c) => c.parent_id === null && roots.includes(c.name.trim().replace(/\u200c/g, ''))).map((c) => c.id)
+  );
+  // Children of a budget category (one level at a time, so any depth works).
   for (let changed = true; changed; ) {
     changed = false;
     for (const c of expense) {
@@ -557,9 +560,9 @@ export function budgetExcludedCategoryIds(
 
 /**
  * Suggested `dailyBudget14d`: the average 14-day spending of the last 3 months
- * paid from the daily account. Left out: payments of installments, cheques and
- * subscriptions (`deadlineTxIds`, counted as deadlines already) and the
- * one-off categories (`excludedCategoryIds`). The average runs over the whole
+ * paid from the daily account. Only expenses in the budget categories
+ * (`budgetCategoryIds`) count, and payments of installments, cheques and
+ * subscriptions (`deadlineTxIds`, counted as deadlines already) are left out. The average runs over the whole
  * window, not over the days that had spending; with less than 3 months of
  * history it runs from the first expense. Null when there is too little data
  * (under 5 rows or under 4 weeks), and the page then asks the user.
@@ -569,14 +572,15 @@ export function suggestDailyBudget(input: {
   dailyWalletId: string;
   transactions: Pick<Transaction, 'id' | 'type' | 'date_string' | 'source_wallet_id' | 'source_amount' | 'category_id'>[];
   deadlineTxIds: ReadonlySet<string>;
-  excludedCategoryIds: ReadonlySet<string>;
+  /** Only expenses in these categories count (see `budgetCategoryIds`). */
+  categoryIds: ReadonlySet<string>;
 }): number | null {
   const since = fmt(addIntervalDate(parse(input.today), -3, 'month'));
   const inWindow = input.transactions.filter(
     (t) => t.type === 'EXPENSE' && t.source_wallet_id === input.dailyWalletId && t.date_string >= since && t.date_string <= input.today
   );
   const rows = inWindow.filter(
-    (t) => !input.deadlineTxIds.has(t.id) && !(t.category_id && input.excludedCategoryIds.has(t.category_id))
+    (t) => !input.deadlineTxIds.has(t.id) && !!t.category_id && input.categoryIds.has(t.category_id)
   );
   if (rows.length < 5) return null;
   const first = inWindow.reduce((m, t) => (t.date_string < m ? t.date_string : m), inWindow[0]!.date_string);
