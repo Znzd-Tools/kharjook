@@ -12,7 +12,6 @@ import { isValidSlug, suggestSlug } from '@/features/prices/utils/price-source-c
 const PROVIDER_OPTIONS: { value: PriceSourceProvider; label: string }[] = [
   { value: 'abantether', label: 'آبان‌تتر' },
   { value: 'zarpay', label: 'زرپی' },
-  { value: 'tsetmc', label: 'بورس (TSETMC)' },
 ];
 
 type EditForm = {

@@ -19,7 +19,7 @@ import type { RateCurrency } from '@/shared/types/domain';
  *     price_toman AND `currency_rates.USD.toman_per_unit`). This is wired in the fetch
  *     layer later; catalog just declares intent here.
  */
-export type PriceSourceProvider = 'abantether' | 'zarpay' | 'tsetmc';
+export type PriceSourceProvider = 'abantether' | 'zarpay';
 
 /** Synthetic source: asset unit priced at the app’s global USD/Toman rate. */
 export const APP_GLOBAL_USD_SLUG = 'app.dollar' as const;

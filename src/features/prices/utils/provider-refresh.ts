@@ -17,8 +17,6 @@ export interface ProviderQuote {
   provider: string;
   priceToman: number;
   fetchedAt: string;
-  /** Jalali date of the trade when the provider reports one (TSETMC). */
-  tradeDate?: string;
 }
 
 interface FetchProviderQuotesResponse {
@@ -217,7 +215,6 @@ export async function persistProviderQuotes({
   quotes,
 }: PersistProviderQuotesInput): Promise<PersistProviderQuotesResult> {
   const quoteBySlug = new Map(quotes.map((quote) => [quote.slug, quote]));
-  const assetSlugById = new Map(assets.map((a) => [a.id, a.price_source_id ?? '']));
 
   const assetUpdates = assets
     .filter((asset) => !!asset.price_source_id && quoteBySlug.has(asset.price_source_id))
@@ -248,24 +245,21 @@ export async function persistProviderQuotes({
   if (assetError) throw assetError;
 
   const today = formatJalaali(todayJalaali());
-  const snapshotKey = (assetId: string, date: string) => `${assetId}|${date}`;
-  const existingSnapshots = new Map(
-    dailyPrices.map((price) => [snapshotKey(price.asset_id, price.date_string), price])
+  const snapshotByAssetId = new Map(
+    dailyPrices
+      .filter((price) => price.date_string === today)
+      .map((price) => [price.asset_id, price])
   );
 
   const snapshotPayload = assetUpdates
-    .map((asset) => ({
-      asset,
-      date: quoteBySlug.get(assetSlugById.get(asset.id) ?? '')?.tradeDate ?? today,
-    }))
-    .filter(({ asset, date }) => {
-      const existing = existingSnapshots.get(snapshotKey(asset.id, date));
+    .filter((asset) => {
+      const existing = snapshotByAssetId.get(asset.id);
       return !existing || existing.source === 'auto';
     })
-    .map(({ asset, date }) => ({
+    .map((asset) => ({
       user_id: userId,
       asset_id: asset.id,
-      date_string: date,
+      date_string: today,
       price_toman: asset.price_toman,
       price_usd: asset.price_usd,
       source: 'auto' as const,
