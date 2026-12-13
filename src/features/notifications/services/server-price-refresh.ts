@@ -14,6 +14,7 @@ import {
   type ProviderQuote,
 } from '@/features/prices/utils/provider-quote-utils';
 import { createSupabaseAdminClient } from '@/shared/lib/supabase/admin';
+import type { PriceSourceProvider } from '@/features/prices/constants/price-sources';
 import type {
   Asset,
   CurrencyRate,
@@ -119,21 +120,26 @@ async function persistProviderQuotesAdmin(input: {
   if (assetError) throw assetError;
 
   const today = formatJalaali(todayJalaaliInTimezone(TEHRAN_TIMEZONE));
-  const snapshotByAssetId = new Map(
-    dailyPrices
-      .filter((price) => price.date_string === today)
-      .map((price) => [price.asset_id, price])
+  const snapshotKey = (assetId: string, date: string) => `${assetId}|${date}`;
+  const existingSnapshots = new Map(
+    dailyPrices.map((price) => [snapshotKey(price.asset_id, price.date_string), price])
   );
+  const assetSlugById = new Map(assets.map((a) => [a.id, a.price_source_id ?? '']));
 
+  // A quote may carry its own trade date (TSETMC); otherwise it is "today".
   const snapshotPayload = assetUpdates
-    .filter((asset) => {
-      const existing = snapshotByAssetId.get(asset.id);
+    .map((asset) => ({
+      asset,
+      date: quoteBySlug.get(assetSlugById.get(asset.id) ?? '')?.tradeDate ?? today,
+    }))
+    .filter(({ asset, date }) => {
+      const existing = existingSnapshots.get(snapshotKey(asset.id, date));
       return !existing || existing.source === 'auto';
     })
-    .map((asset) => ({
+    .map(({ asset, date }) => ({
       user_id: userId,
       asset_id: asset.id,
-      date_string: today,
+      date_string: date,
       price_toman: asset.price_toman,
       price_usd: asset.price_usd,
       source: 'auto' as const,
@@ -155,9 +161,20 @@ export interface RefreshUserPricesResult {
   failedProviders: string[];
 }
 
+export interface RefreshPricesOptions {
+  /**
+   * Only refresh sources of this provider. Without it, TSETMC sources are
+   * skipped: they have their own job (`/api/cron/tsetmc`) that runs after the
+   * market closes, so the generic jobs never save a partial intraday price.
+   */
+  onlyProvider?: PriceSourceProvider;
+}
+
 export async function refreshUserPricesFromProviders(
-  userId: string
+  userId: string,
+  options: RefreshPricesOptions = {}
 ): Promise<RefreshUserPricesResult> {
+  const { onlyProvider } = options;
   const admin = createSupabaseAdminClient();
 
   const [
@@ -196,10 +213,19 @@ export async function refreshUserPricesFromProviders(
 
   const catalog = recordsToCatalog(priceSources);
   const conversionConfigs = buildConversionConfigMap(priceSourceSettings);
+  const providerBySlug = new Map(catalog.map((source) => [source.slug, source.provider]));
+  const wantsSlug = (slug: string) =>
+    onlyProvider
+      ? providerBySlug.get(slug) === onlyProvider
+      : providerBySlug.get(slug) !== 'tsetmc';
   const providerSlugs = Array.from(
     new Set(
-      [USD_RATE_SOURCE_SLUG, ...assets.map((a) => a.price_source_id)].filter(
-        (slug): slug is string => !!slug
+      [
+        // The scoped job reuses the stored USD rate and never refetches it.
+        ...(onlyProvider ? [] : [USD_RATE_SOURCE_SLUG]),
+        ...assets.map((a) => a.price_source_id),
+      ].filter(
+        (slug): slug is string => !!slug && (slug === USD_RATE_SOURCE_SLUG || wantsSlug(slug))
       )
     )
   );
@@ -254,7 +280,7 @@ export async function refreshUserPricesFromProviders(
   };
 }
 
-export async function processAutoPriceRefresh(): Promise<{
+export async function processAutoPriceRefresh(options: RefreshPricesOptions = {}): Promise<{
   usersProcessed: number;
   assetsUpdated: number;
   errors: string[];
@@ -278,7 +304,7 @@ export async function processAutoPriceRefresh(): Promise<{
 
   for (const userId of userIds) {
     try {
-      const result = await refreshUserPricesFromProviders(userId);
+      const result = await refreshUserPricesFromProviders(userId, options);
       assetsUpdated += result.updatedCount;
       perUser.push({ userId, ...result });
       if (result.failedProviders.length > 0) {

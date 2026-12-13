@@ -7,6 +7,10 @@ import {
   type PriceSource,
 } from '@/features/prices/constants/price-sources';
 import type { ApiQuoteSource } from '@/features/prices/utils/price-source-catalog';
+import {
+  fetchTsetmcQuotes,
+  type TsetmcResult,
+} from '@/features/prices/services/fetch-tsetmc-quotes';
 
 dns.setDefaultResultOrder('ipv4first');
 
@@ -73,6 +77,7 @@ interface ProviderQuote {
   provider: PriceSource['provider'];
   priceToman: number;
   fetchedAt: string;
+  tradeDate?: string;
 }
 
 export interface FetchProviderQuotesResult {
@@ -511,14 +516,24 @@ export async function fetchProviderQuotes(input: {
 
     const abanTetherSources = sources.filter((source) => source.provider === 'abantether');
     const zarpaySources = sources.filter((source) => source.provider === 'zarpay');
+    const tsetmcSources = sources.filter((source) => source.provider === 'tsetmc');
     const needAbanFamily = abanTetherSources.length > 0;
 
-    const [abanTetherRes, zarpayRes] = await Promise.allSettled([
+    const [abanTetherRes, zarpayRes, tsetmcRes] = await Promise.allSettled([
       needAbanFamily
         ? fetchAbanTetherMarkets()
         : Promise.resolve({} as Record<string, AbanTetherMarketRow>),
       zarpaySources.length > 0 ? fetchZarpayCoins() : Promise.resolve([] as ZarpayCoinRow[]),
+      // Never rejects: failed funds are reported in `failures`.
+      tsetmcSources.length > 0
+        ? fetchTsetmcQuotes(
+            tsetmcSources.map((s) => ({ slug: s.slug, fetchKey: s.fetchKey! }))
+          )
+        : Promise.resolve({ quotes: [], failures: [] } as TsetmcResult),
     ]);
+    const tsetmc: TsetmcResult =
+      tsetmcRes.status === 'fulfilled' ? tsetmcRes.value : { quotes: [], failures: [] };
+    const tsetmcErrorBySlug = new Map(tsetmc.failures.map((f) => [f.slug, f.error]));
 
     const abanTetherMarkets = abanTetherRes.status === 'fulfilled' ? abanTetherRes.value : {};
     const zarpayMarket = zarpayRes.status === 'fulfilled' ? zarpayRes.value : [];
@@ -535,6 +550,7 @@ export async function fetchProviderQuotes(input: {
       : true;
 
     const quotes = sources
+      .filter((source) => source.provider !== 'tsetmc')
       .map((source) =>
         source.slug === APP_GLOBAL_USD_SLUG
           ? toAppDollarQuote(source, abanTetherMarkets)
@@ -543,6 +559,7 @@ export async function fetchProviderQuotes(input: {
             : toZarpayQuote(source, zarpayMarket)
       )
       .filter((quote): quote is ProviderQuote => !!quote);
+    quotes.push(...tsetmc.quotes);
 
     const resolved = new Set(quotes.map((q) => q.slug));
     const unresolvedSlugs = sources
@@ -556,7 +573,9 @@ export async function fetchProviderQuotes(input: {
               ? 'No quote from AbanTether for this asset'
               : s.provider === 'zarpay' && zarpayRes.status === 'rejected'
                 ? 'Zarpay provider unavailable'
-                : 'Provider responded but no quote found for fetchKey',
+                : s.provider === 'tsetmc'
+                  ? `TSETMC: ${tsetmcErrorBySlug.get(s.slug) ?? 'no quote'}`
+                  : 'Provider responded but no quote found for fetchKey',
       }));
 
     const failedProviders: Array<{ provider: string; error: string }> = [];
@@ -573,6 +592,13 @@ export async function fetchProviderQuotes(input: {
       failedProviders.push({
         provider: 'zarpay',
         error: formatUpstreamError(zarpayRes.reason),
+      });
+    }
+
+    if (tsetmc.failures.length > 0) {
+      failedProviders.push({
+        provider: 'tsetmc',
+        error: tsetmc.failures.map((f) => `${f.slug}: ${f.error}`).join('; '),
       });
     }
 

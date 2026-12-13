@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/evening",
       "schedule": "30 19 * * *"
+    },
+    {
+      "path": "/api/cron/tsetmc",
+      "schedule": "45 9 * * 6,0,1,2,3"
     }
   ]
 }

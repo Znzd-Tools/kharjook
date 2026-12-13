@@ -6,6 +6,8 @@ export interface ProviderQuote {
   provider: string;
   priceToman: number;
   fetchedAt: string;
+  /** Jalali date of the trade when the provider reports one (TSETMC). */
+  tradeDate?: string;
 }
 
 export interface ProviderQuoteFetchResult {

@@ -1,0 +1,11 @@
+{
+  "closingPriceInfo": {
+    "instrument": { "insCode": "11111111111111111", "lVal18AFC": "TESTETF" },
+    "pClosing": 123450,
+    "pDrCotVal": 123000,
+    "dEven": 20261213,
+    "hEven": 123000,
+    "priceChange": 450,
+    "zTotTran": 1200
+  }
+}

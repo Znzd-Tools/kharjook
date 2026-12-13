@@ -206,7 +206,7 @@ export interface PriceSourceSetting {
 export interface PriceSourceRecord {
   user_id: string;
   slug: string;
-  provider: 'abantether' | 'zarpay';
+  provider: 'abantether' | 'zarpay' | 'tsetmc';
   label: string;
   fetch_key: string | null;
   updates_rate: RateCurrency | null;
