@@ -40,3 +40,12 @@ describe('parseEntry', () => {
     expect(parseEntry('۵۰ هزار کافه', ctx)?.source).toBe('text');
   });
 });
+
+it('previews colloquial toman and maps rides to the transport category', () => {
+  const ride = {id:'r',name:'رفت‌وآمد',kind:'expense'} as Category;
+  const blue = {id:'b',name:'بلو'} as Wallet;
+  expect(parseEntry('اسنپ ۱۲۵ تومن از بلو',{categories:[ride],wallets:[blue]})).toMatchObject({
+    amount:125000,categoryId:'r',walletId:'b',type:'EXPENSE'
+  });
+  expect(parseEntry('۱۲۵ تومان',ctx)?.amount).toBe(125);
+});

@@ -1,5 +1,6 @@
 'use client';
 
+import { useCashflowRows } from '@/features/dashboard/hooks/use-cashflow-rows';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -36,7 +37,8 @@ type Tab = CashflowKind;
 export function CashflowReportView() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { transactions, categories, wallets } = useData();
+  const transactions = useCashflowRows();
+  const { categories, wallets } = useData();
   const { currencyMode } = useUI();
 
   const period = useMemo(

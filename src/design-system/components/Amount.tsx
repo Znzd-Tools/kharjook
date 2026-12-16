@@ -1,5 +1,6 @@
 'use client';
 
+import { usePrivacy } from './amount-visibility';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { NumberShimmer, useAmountPending } from './AmountPending';
 import { cn } from '../lib/cn';
@@ -67,6 +68,8 @@ export function Amount({
   className,
   live,
 }: AmountProps) {
+  const privacy = usePrivacy();
+  hidden = hidden || privacy;
   const pending = useAmountPending(live);
   if (pending) {
     return (

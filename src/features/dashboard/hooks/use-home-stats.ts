@@ -1,4 +1,5 @@
 'use client';
+import { useCashflowRows } from '@/features/dashboard/hooks/use-cashflow-rows';
 import type { GoalValueKind } from '@/features/goals/utils/goal-progress-display';
 
 /**
@@ -9,7 +10,6 @@ import type { GoalValueKind } from '@/features/goals/utils/goal-progress-display
 import { useMemo } from 'react';
 import { calculateAssetStats } from '@/shared/utils/calculate-asset-stats';
 import { calculateWalletStats } from '@/shared/utils/calculate-wallet-balance';
-import { tomanPerUnit } from '@/shared/utils/currency-conversion';
 import { computeYtdUnrealizedSummary } from '@/features/reports/utils/ytd-unrealized';
 import { computeAssetPnl } from '@/features/reports/utils/asset-pnl';
 import { walletRateNow } from '@/features/rates/utils/wallet-rate';
@@ -32,10 +32,10 @@ export type HomeGoalRow = {
 };
 
 export function useHomeStats() {
+  const transactions = useCashflowRows();
   const {
     assets,
     categories,
-    transactions,
     wallets,
     currencyRates,
     dailyPrices,
@@ -60,29 +60,11 @@ export function useHomeStats() {
     const monthExpenseByCategory = new Map<string, number>();
     const monthExpenseByCategoryUsd = new Map<string, number>();
     const categoryById = new Map(categories.map((c) => [c.id, c]));
-    const walletsById = new Map(wallets.map((w) => [w.id, w]));
     const mainDistributionMap = new Map<string, number>();
     const subDistribution: { id: string; name: string; valueToman: number }[] = [];
     const assetValueById = new Map<string, number>();
     const valueRows: AssetValueRow[] = [];
 
-    // Legacy rows without a snapshot: convert at the rate of THEIR date.
-    const txToToman = (
-      txAmount: number | null | undefined,
-      walletId: string | null | undefined,
-      date: string
-    ) => {
-      const amount = Number(txAmount ?? 0);
-      if (!Number.isFinite(amount)) return 0;
-      const wallet = walletId ? walletsById.get(walletId) : null;
-      if (!wallet) return 0;
-      let rate = tomanPerUnit(wallet.currency, currencyRates);
-      if (wallet.currency !== 'IRT') {
-        const hist = rateHistories[wallet.currency].at(date);
-        if (hist && hist > 0) rate = hist;
-      }
-      return Math.abs(amount) * (rate > 0 ? rate : 0);
-    };
     const usdRateForDate = (date: string) => {
       const hist = rateHistories.USD.at(date);
       return hist && hist > 0 ? hist : usdRate;
@@ -95,7 +77,7 @@ export function useHomeStats() {
       if (!inMonth) continue;
       if (tx.type === 'INCOME') {
         const toman =
-          tx.amount_toman_at_time ?? txToToman(tx.target_amount, tx.target_wallet_id, tx.date_string);
+          tx.amount_toman_at_time ?? 0;
         const usd =
           tx.amount_usd_at_time ??
           (() => {
@@ -112,7 +94,7 @@ export function useHomeStats() {
       }
       if (tx.type === 'EXPENSE') {
         const toman =
-          tx.amount_toman_at_time ?? txToToman(tx.source_amount, tx.source_wallet_id, tx.date_string);
+          tx.amount_toman_at_time ?? 0;
         const usd =
           tx.amount_usd_at_time ??
           (() => {

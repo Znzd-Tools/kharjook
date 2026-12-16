@@ -16,6 +16,7 @@
 import { useSafeBack } from '@/shared/hooks/use-safe-back';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Amount,
   AmountField,
   Banner,
   Button,
@@ -24,6 +25,7 @@ import {
   ChoiceGrid,
   DateField,
   Disclosure,
+  Skeleton,
   Field,
   IconButton,
   Input,
@@ -112,6 +114,12 @@ const TINTS = ['peach', 'mint', 'sky', 'lemon', 'lilac', 'rose'] as const;
 const refKey = (kind: EndpointKind | null, id: string | null) => (kind && id ? `${kind}:${id}` : '');
 
 export function AddTransactionV2(props: AddTransactionV2Props) {
+  // A draft captures the exchange rate and wallet defaults once on mount.
+  const { isDataSettled } = useData();
+  return isDataSettled ? <TransactionDraft {...props} /> : <Skeleton className="h-64 rounded-card" />;
+}
+
+function TransactionDraft(props: AddTransactionV2Props) {
   const { transactionId, assetId, walletId, targetAssetId, sourceAmount, targetAmount, personId, personSide, settleAmount, text } =
     props;
   const goBack = useSafeBack('/transactions');
@@ -155,6 +163,7 @@ export function AddTransactionV2(props: AddTransactionV2Props) {
   );
   const [buyBy, setBuyBy] = useState<'quantity' | 'total'>('quantity');
   const [totalInput, setTotalInput] = useState('');
+  const [entry, setEntry] = useState('');
   const [picker, setPicker] = useState<null | 'source' | 'target'>(null);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [newCategoryOpen, setNewCategoryOpen] = useState(false);
@@ -193,7 +202,9 @@ export function AddTransactionV2(props: AddTransactionV2Props) {
     if (form.type !== 'EXPENSE' && form.type !== 'INCOME') return;
     const side = form.type === 'EXPENSE' ? 'source' : 'target';
     if ((side === 'source' ? form.sourceId : form.targetId) !== null) return;
-    const ref = defaultEndpointFor(transactions, form.type, form.categoryId) ?? (wallets[0] ? { kind: 'wallet' as const, id: wallets[0].id } : null);
+    const last = transactions.find(t => t.type === form.type && wallets.some(w => w.id === (side === 'source' ? t.source_wallet_id : t.target_wallet_id)));
+    const lastId = side === 'source' ? last?.source_wallet_id : last?.target_wallet_id;
+    const ref = lastId ? { kind: 'wallet' as const, id: lastId } : (wallets[0] ? { kind: 'wallet' as const, id: wallets[0].id } : null);
     if (ref) row.selectEndpoint(side)(ref.kind, ref.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.type, isEdit, transactions.length, wallets.length]);
@@ -578,6 +589,15 @@ export function AddTransactionV2(props: AddTransactionV2Props) {
           </ChipGroup>
         )}
 
+        {!isEdit && !isConvert && (
+          <Disclosure title="ثبت با متن" summary="مثلاً ۱۲۵ هزار اسنپ از بلو">
+            <p className="mb-2 text-caption text-fg-muted">«۱۲۵ تومن» را ۱۲۵ هزار و «۱۲۵ تومان» را ۱۲۵ در نظر می‌گیریم. مبلغ را پیش از ثبت بررسی کن.</p>
+            <div className="flex items-center gap-2">
+              <Input aria-label="متن تراکنش" value={entry} onChange={e => setEntry(e.target.value)} maxLength={300} />
+              <Button variant="secondary" disabled={!entry.trim()} onClick={() => applyParsed(entry)}>پیش‌نمایش</Button>
+            </div>
+          </Disclosure>
+        )}
         {formError && <Banner tone="negative">{formError}</Banner>}
 
         {isConvert ? (
@@ -655,7 +675,15 @@ export function AddTransactionV2(props: AddTransactionV2Props) {
               <Banner tone="warning">موجودی مبدأ کافی نیست.</Banner>
             )}
 
-            {row.canShowQuickChips && (
+            {type === 'EXPENSE' && row.sourceWallet?.currency === 'IRT' && (
+              <div className="flex flex-wrap gap-2">
+                {[50000, 100000, 200000, 500000].map(v =>
+                  <Button key={v} size="sm" variant="secondary" onClick={() => row.setPrimaryAmount(String(v))}>
+                    <Amount live compact size="xs" value={v} />
+                  </Button>)}
+              </div>
+            )}
+            {(type !== 'EXPENSE' || row.sourceWallet?.currency !== 'IRT') && row.canShowQuickChips && (
               <div className="flex flex-wrap items-center gap-2">
                 <Text variant="caption" tone="subtle" render={<span />}>
                   درصدی از موجودی:
@@ -753,7 +781,7 @@ export function AddTransactionV2(props: AddTransactionV2Props) {
             ) : null}
 
             <div className="rounded-card bg-panel px-3">
-              <Disclosure title="جزئیات" summary={summary} defaultOpen={isEdit}>
+              <Disclosure title="جزئیات" summary={summary} defaultOpen={isEdit || !usdRate}>
                 <div className="space-y-4 pb-3">
                   <Field label="تاریخ">
                     <DateField value={form.date} onValueChange={(v) => row.updateField('date', v)} />

@@ -52,3 +52,4 @@ export * from './components/TextField';
 export * from './components/Toast';
 export * from './components/Tooltip';
 export * from './components/TopBar';
+export * from './components/amount-visibility';

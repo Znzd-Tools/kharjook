@@ -4,17 +4,20 @@
 import { DEFAULT_SHORTCUTS, normalizeShortcuts, type ShortcutKey } from './shortcuts';
 export const BLOCKS = [
   { key: 'hero', label: 'ارزش کل دارایی' },
+  { key: 'brief', label: 'خلاصه امروز' },
+  { key: 'actions', label: 'عملیات سریع' },
+  { key: 'upcoming', label: '۷ روز آینده' },
+  { key: 'month', label: 'این ماه' },
+  { key: 'recent', label: 'تراکنش‌های اخیر' },
   { key: 'shortcuts', label: 'میانبرها' },
   { key: 'attention', label: 'نیاز به توجه' },
   { key: 'places', label: 'محل نامشخص دارایی‌ها' },
   { key: 'pnl', label: 'سود و زیان' },
-  { key: 'month', label: 'این ماه' },
   { key: 'networth', label: 'تغییر ارزش این ماه' },
-  { key: 'upcoming', label: '۷ روز آینده' },
+  { key: 'quickadd', label: 'ثبت سریع' },
   { key: 'portfolio', label: 'ترکیب سبد و اهداف' },
   { key: 'movers', label: 'بیشترین تغییر قیمت' },
   { key: 'cashflow', label: 'جریان نقدی امسال' },
-  { key: 'quickadd', label: 'ثبت سریع' },
 ] as const;
 
 export type BlockKey = (typeof BLOCKS)[number]['key'];

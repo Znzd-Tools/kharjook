@@ -5,17 +5,20 @@
  * Every v1 widget lives on as a block or inside one (§9.4). Numbers come
  * from the same code as v1 (useHomeStats, PnL summary, timeline).
  */
+import { DailyBrief, PrimaryActions, RecentEntries } from './DailyBrief';
+import { useCashflowRows } from '@/features/dashboard/hooks/use-cashflow-rows';
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
+  usePrivacy, setPrivacy,
   AreaChart,
   Amount,
   Avatar,
   Badge,
-  Banner,
   BarChart,
   Button,
+  Disclosure,
   Card,
   Chip,
   ChipGroup,
@@ -60,11 +63,10 @@ import { useData, useUI } from "@/features/portfolio/PortfolioProvider";
 import { useRateHistories } from "@/features/rates/hooks/use-rate-histories";
 import { useHomeStats } from "@/features/dashboard/hooks/use-home-stats";
 import {
-  buildSparklineDateStrings,
   portfolioTotalTomanAtDate,
 } from "@/features/dashboard/utils/portfolio-history";
 import { buildYearCashflowByMonth } from "@/features/dashboard/utils/year-cashflow";
-import { RANGE_DAYS, heroTrend, trendChangePct, type TrendRange } from "@/features/dashboard/utils/hero-trend";
+import { RANGE_DAYS, dayLabel, heroTrend, trendChangePct, type TrendRange } from "@/features/dashboard/utils/hero-trend";
 import { useSnapshots } from "@/features/portfolio-history/components/NetWorthTrend";
 import { useSellTargets } from "@/features/sell-targets/hooks/use-sell-targets";
 import { useAssetPlaces } from "@/features/asset-places/hooks/use-asset-places";
@@ -102,40 +104,12 @@ import { BLOCKS, moveBlock, type BlockKey } from "./blocks";
 import { useDashboardLayout } from "./use-dashboard-layout";
 import { DeadlineAmount } from "@/features/deadlines/v2/DeadlineAmount";
 
-const PRIVACY_KEY = "kj_privacy";
-const privacyListeners = new Set<() => void>();
-function readPrivacy() {
-  try {
-    return window.localStorage.getItem(PRIVACY_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-function setPrivacy(on: boolean) {
-  try {
-    window.localStorage.setItem(PRIVACY_KEY, on ? "1" : "0");
-  } catch {
-    // storage blocked
-  }
-  privacyListeners.forEach((l) => l());
-}
-function usePrivacy() {
-  return useSyncExternalStore(
-    (l) => {
-      privacyListeners.add(l);
-      return () => privacyListeners.delete(l);
-    },
-    readPrivacy,
-    () => false,
-  );
-}
-
 export function HomeV2() {
   const router = useRouter();
   const data = useData();
+  const transactions = useCashflowRows();
   const {
     assets,
-    transactions,
     wallets,
     currencyRates,
     dailyPrices,
@@ -146,7 +120,6 @@ export function HomeV2() {
     activeSubscriptions,
     upcomingDeadlines,
     dataFetchError,
-    refresh,
     refreshAll,
   } = data;
   const { currencyMode, usdRate, usdRateIsSet, toggleCurrency } = useUI();
@@ -174,29 +147,6 @@ export function HomeV2() {
 
   /* ----------------------------- numbers ----------------------------- */
 
-  const history = useMemo(() => {
-    const at = (d: string) =>
-      portfolioTotalTomanAtDate(
-        assets,
-        transactions,
-        wallets,
-        dailyPrices,
-        currencyRates,
-        todayStr,
-        d,
-      ).totalToman;
-    const dates = buildSparklineDateStrings("30d", today, todayStr, 10);
-    const points = dates.map(at);
-    return { points };
-  }, [
-    assets,
-    transactions,
-    wallets,
-    dailyPrices,
-    currencyRates,
-    today,
-    todayStr,
-  ]);
   // Donut segments. Color follows the entity, never the rank: a group uses
   // its category color; an asset uses the chart palette by its list order.
   const allocSegments = useMemo(() => {
@@ -227,11 +177,17 @@ export function HomeV2() {
     const from = formatJalaali(addDays(today, -RANGE_DAYS[range]));
     const pts = snapshots ? heroTrend(snapshots, range, usd ? "USD" : "TOMAN", live, from) : [];
     if (pts.length >= 2) return pts;
-    // No history yet: the computed 30-day line.
-    return history.points.map((v, i) => ({ key: String(i), label: "", value: toDisplay(v) }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [snapshots, range, usd, stats.totalPortfolioToman, usdRate, today, todayStr, history.points]);
+    // Reconstruct only if the stored snapshots do not cover the selected range.
+    return Array.from({ length: 10 }, (_, i) => {
+      const date = formatJalaali(addDays(today, -Math.round(RANGE_DAYS[range] * (9-i) / 9)));
+      if (date === todayStr) return { key: date, label: "امروز", value: usd ? live.usd : live.toman };
+      const fx = usd ? rateHistories.USD.at(date) : 1;
+      const total = portfolioTotalTomanAtDate(assets, transactions, wallets, dailyPrices, currencyRates, todayStr, date);
+      return { key: date, label: dayLabel(date), value: !total.missingPriceCount && fx && fx > 0 ? total.totalToman / fx : NaN };
+    }).filter(p => Number.isFinite(p.value));
+  }, [snapshots, range, usd, stats.totalPortfolioToman, usdRate, today, todayStr, rateHistories, assets, transactions, wallets, dailyPrices, currencyRates]);
   const trendPct = trendChangePct(trend);
+  const startLabel = trend[0]?.label;
 
   // Today = price moves of what you hold, fresh prices only.
   const todayChange = useMemo(
@@ -434,9 +390,21 @@ export function HomeV2() {
 
   /* ------------------------------ blocks ------------------------------ */
 
+  if (data.isDataSettled && !dataFetchError && !wallets.length && !assets.length && !transactions.length && !timeline.length) {
+    return <div className="space-y-5 px-(--ds-gutter) py-6">
+      <h1 className="text-headline font-extrabold">از کجا شروع کنیم؟</h1>
+      <p className="text-callout text-fg-muted">اول موجودی یکی از حساب‌هایت را وارد کن. بعد از اولین ثبت، خلاصه خرج و پس‌اندازت همین‌جا می‌آید.</p>
+      <Button fullWidth nativeButton={false} render={<Link href="/manage/wallets" />}>ساخت اولین کیف پول</Button>
+      <Button fullWidth variant="secondary" nativeButton={false} render={<Link href="/manage/assets" />}>افزودن دارایی</Button>
+      {!usdRateIsSet && <Link className="ds-focus block text-accent" href="/manage/rates">ثبت نرخ دلار برای گزارش دلاری</Link>}
+    </div>;
+  }
   const blocks: Record<BlockKey, ReactNode> = {
+    brief: <DailyBrief next={timeline.find(item => item.daysLeft >= 0) ?? timeline[0]} />,
+    actions: <PrimaryActions />,
+    recent: <RecentEntries />,
     hero: (
-      <Card variant="hero" padding="lg" className="space-y-4">
+      <Card variant="hero" padding="md" className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <p className="text-caption text-fg-on-hero-muted">
             {hasOutside ? "سبد سرمایه‌گذاری" : "ارزش کل دارایی"}
@@ -444,7 +412,7 @@ export function HomeV2() {
           <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={toggleCurrency}
+              onClick={() => usdRateIsSet ? toggleCurrency() : router.push("/manage/rates")}
               aria-label="تغییر واحد"
               className="ds-focus rounded-full bg-white/30 px-2.5 py-1 text-micro font-semibold backdrop-blur-sm"
             >
@@ -463,6 +431,7 @@ export function HomeV2() {
           value={toDisplay(stats.totalPortfolioToman)}
           currency={cur}
           size="hero"
+          compact={Math.abs(toDisplay(stats.totalPortfolioToman)) >= 1e10}
           tone="inherit"
           hidden={hidden}
         />
@@ -486,14 +455,14 @@ export function HomeV2() {
               <span className="font-semibold text-fg-on-hero tabular" dir="ltr">
                 {hidden ? "••" : `${trendPct >= 0 ? "+" : "−"}${Math.abs(trendPct).toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪`}
               </span>{" "}
-              در {range === "1m" ? "یک ماه" : range === "3m" ? "سه ماه" : "یک سال"}
+              از {startLabel}
             </span>
           )}
         </div>
         <AreaChart
           data={trend}
           tone="on-hero"
-          height={84}
+          height={58}
           aria-label="روند ارزش سبد"
           formatValue={(v) => <Amount value={v} currency={cur} size="xs" compact hidden={hidden} />}
         />
@@ -652,7 +621,7 @@ export function HomeV2() {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-caption">
             <span className="text-fg-muted">
-              بالانس ماه:{" "}
+              پس‌انداز ماه{" "}
               <Amount
                 value={toDisplay(stats.monthBalanceToman)}
                 currency={cur}
@@ -829,6 +798,7 @@ export function HomeV2() {
                   </Button>
                 }
                 trailingSubtitle={
+                  item.assetId ? <span>{hidden ? "••••" : item.amount.toLocaleString("fa-IR", { maximumFractionDigits: 6 })} {assets.find(a => a.id === item.assetId)?.unit}</span> :
                   <DeadlineAmount
                     value={item.amount}
                     currency={item.currency}
@@ -844,6 +814,7 @@ export function HomeV2() {
 
     portfolio: (
       <Section title="ترکیب سبد">
+        <Disclosure title="نمودار و هدف‌ها">
         <div className="space-y-4 rounded-card bg-panel p-4">
           <SegmentedControl
             aria-label="نمای ترکیب"
@@ -891,6 +862,7 @@ export function HomeV2() {
           )}
         </div>
         <GoalsDriftWidget />
+        </Disclosure>
       </Section>
     ),
 
@@ -909,6 +881,7 @@ export function HomeV2() {
             </Button>
           }
         >
+        <Disclosure title="فهرست تغییرات">
           <List>
             {movers.map((m) => (
               <ListRow
@@ -931,6 +904,7 @@ export function HomeV2() {
               />
             ))}
           </List>
+        </Disclosure>
         </Section>
       ) : null,
 
@@ -948,6 +922,7 @@ export function HomeV2() {
           </Button>
         }
       >
+        <Disclosure title="نمودار ماهانه">
         <div className="rounded-card bg-panel p-4">
           <BarChart
             mode="signed"
@@ -964,6 +939,7 @@ export function HomeV2() {
             }
           />
         </div>
+        </Disclosure>
       </Section>
     ),
 
@@ -994,7 +970,7 @@ export function HomeV2() {
                     )
                   }
                 >
-                  {cat} · {formatMoney(p.amount, { compact: true }).text}
+                  {cat} · <Amount value={p.amount} compact size="xs" />
                 </Chip>
               );
             })}
@@ -1005,23 +981,16 @@ export function HomeV2() {
 
   return (
     <div className="space-y-6 px-(--ds-gutter) pt-1 pb-8">
-      {dataFetchError && (
-        <Banner
-          tone="negative"
-          title="خطا در دریافت اطلاعات از سرور"
-          action={
-            <Button size="sm" variant="link" onClick={() => void refresh()}>
-              تلاش دوباره
-            </Button>
-          }
-        />
-      )}
-
+      {layout.hidden.includes("hero") && <Button variant="link" onClick={() => setPrivacy(!hidden)}>{hidden ? "نمایش مبالغ" : "پنهان کردن مبالغ"}</Button>}
       {layout.order
         .filter((k) => !layout.hidden.includes(k))
         .map((k) => (blocks[k] ? <div key={k}>{blocks[k]}</div> : null))}
 
-      <div className="flex justify-center gap-2">
+      <p className="text-center text-caption text-fg-muted">
+        {dataFetchError ? "اتصال به سرور برقرار نشد. اطلاعات ممکن است قدیمی باشد." : !usdRateIsSet ? <Link className="text-accent" href="/manage/rates">برای نمایش دلاری، نرخ دلار را وارد کن</Link> :
+          "آخرین ثبت نرخ دلار " + new Date(currencyRates.find(c => c.currency === "USD")!.updated_at).toLocaleString("fa-IR", { dateStyle: "short", timeStyle: "short" })}
+      </p>
+      <div className="flex flex-wrap justify-center gap-2">
         <Button
           variant="ghost"
           size="sm"
@@ -1029,9 +998,10 @@ export function HomeV2() {
           loading={refreshing}
           onClick={async () => {
             setRefreshing(true);
-            await refreshAll();
+            const complete = await refreshAll();
             setRefreshing(false);
-            toast.success("قیمت‌ها به‌روز شد");
+            if (complete) toast.success("قیمت‌ها به‌روز شد");
+            else toast.warning("به‌روزرسانی کامل نشد. تاریخ قیمت‌ها را بررسی کن.");
           }}
         >
           به‌روزرسانی قیمت‌ها
@@ -1119,7 +1089,7 @@ export function HomeV2() {
         description="ترتیب و نمایش بخش‌ها. چیزی حذف نمی‌شود؛ فقط پنهان."
       >
         <ul className="divide-y divide-line">
-          {layout.order.map((k, i) => {
+            {layout.order.map((k, i) => {
             const meta = BLOCKS.find((b) => b.key === k)!;
             const visible = !layout.hidden.includes(k);
             return (

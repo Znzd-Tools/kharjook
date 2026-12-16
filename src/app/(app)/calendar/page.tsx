@@ -1,7 +1,7 @@
-import { WeekCalendarView } from '@/features/deadlines/v2/WeekCalendarView';
+import { FinancialCalendar } from '@/features/deadlines/v2/FinancialCalendar';
 
-export const metadata = { title: 'تقویم پرداخت‌ها' };
+export const metadata = { title: 'تقویم مالی' };
 
-export default function CalendarPage() {
-  return <WeekCalendarView />;
+export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  return <FinancialCalendar monthly={(await searchParams).view === 'month'} />;
 }

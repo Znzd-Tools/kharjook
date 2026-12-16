@@ -19,6 +19,7 @@ const WEEKDAYS = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
 export interface CalendarProps {
   value: JalaaliDate | null;
   onValueChange: (value: JalaaliDate) => void;
+  onMonthChange?: (firstDay: JalaaliDate) => void;
   /** Dots under days with events (e.g. due checks). Keys: "YYYY/M/D". */
   marks?: Record<string, 'accent' | 'warning' | 'negative' | 'positive'>;
   className?: string;
@@ -28,7 +29,7 @@ const key = (d: JalaaliDate) => `${d.jy}/${d.jm}/${d.jd}`;
 const DOT = { accent: 'bg-accent', warning: 'bg-warning', negative: 'bg-negative', positive: 'bg-positive' } as const;
 
 /** Jalali month grid. Week starts on شنبه. */
-export function Calendar({ value, onValueChange, marks, className }: CalendarProps) {
+export function Calendar({ value, onValueChange, onMonthChange, marks, className }: CalendarProps) {
   const today = useMemo(() => todayJalaali(), []);
   const [view, setView] = useState(() => ({ jy: (value ?? today).jy, jm: (value ?? today).jm }));
 
@@ -36,13 +37,13 @@ export function Calendar({ value, onValueChange, marks, className }: CalendarPro
   const offset = jalaaliWeekday({ jy: view.jy, jm: view.jm, jd: 1 });
   const cells: (number | null)[] = [...Array(offset).fill(null), ...Array.from({ length: len }, (_, i) => i + 1)];
 
-  const shift = (delta: number) =>
-    setView((v) => {
-      const m = v.jm + delta;
-      if (m < 1) return { jy: v.jy - 1, jm: 12 };
-      if (m > 12) return { jy: v.jy + 1, jm: 1 };
-      return { jy: v.jy, jm: m };
-    });
+  const shift = (delta: number) => {
+    const m = view.jm + delta;
+    const next = m < 1 ? { jy: view.jy - 1, jm: 12 } :
+      m > 12 ? { jy: view.jy + 1, jm: 1 } : { jy: view.jy, jm: m };
+    setView(next);
+    onMonthChange?.({ ...next, jd: 1 });
+  };
 
   return (
     <div className={cn('flex flex-col gap-2', className)}>

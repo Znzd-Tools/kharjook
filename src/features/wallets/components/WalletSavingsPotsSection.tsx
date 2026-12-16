@@ -1,7 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AmountField, Button, EmptyState, Field, IconButton, Input, List, ListRow, ProgressBar, Section, Sheet, Skeleton, StatTile, Text, toast, useConfirm } from '@/design-system';
+import { useLiquiditySettings } from '@/features/liquidity/hooks/use-liquidity-settings';
+import { savingsPace } from '@/features/liquidity/utils/forecast';
+import { parseJalaali, formatJalaaliHuman, todayJalaali } from '@/shared/utils/jalali';
+import { DateField, AmountField, Button, EmptyState, Field, IconButton, Input, List, ListRow, ProgressBar, Section, Sheet, Skeleton, StatTile, Text, toast, useConfirm } from '@/design-system';
 import { Check, Pencil, Plus, Trash2 } from '@/design-system/icons';
 import { NativeAmount } from './NativeAmount';
 import { supabase } from '@/shared/lib/supabase/client';
@@ -22,6 +25,7 @@ type PotFormState = {
   name: string;
   color: string;
   targetAmount: string;
+  due: string;
   currentAmount: string;
 };
 
@@ -30,6 +34,7 @@ const emptyForm = (): PotFormState => ({
   name: '',
   color: CATEGORY_COLORS[0],
   targetAmount: '',
+  due: '',
   currentAmount: '0',
 });
 
@@ -41,6 +46,7 @@ export function WalletSavingsPotsSection({
   walletBalance: number;
 }) {
   const { user } = useAuth();
+  const { stored, update, ready } = useLiquiditySettings();
   const confirm = useConfirm();
   const [pots, setPots] = useState<WalletSavingsPot[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -93,6 +99,7 @@ export function WalletSavingsPotsSection({
   const openEdit = (pot: WalletSavingsPot) => {
     setForm({
       editingId: pot.id,
+      due: stored.potDates?.[pot.id] ?? '',
       name: pot.name,
       color: pot.color,
       targetAmount: pot.target_amount != null ? String(pot.target_amount) : '',
@@ -103,7 +110,7 @@ export function WalletSavingsPotsSection({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || !ready) return;
 
     const name = form.name.trim();
     if (!name) {
@@ -123,6 +130,11 @@ export function WalletSavingsPotsSection({
       return;
     }
 
+    if (form.due && (!targetAmount || !parseJalaali(form.due))) {
+      toast.warning('برای هدف زمان‌دار، مبلغ هدف و تاریخ معتبر لازم است.');
+      return;
+    }
+    let savedId = form.editingId;
     const potId = form.editingId ?? '__new__';
     if (!canSetPotAmount(pots, potId, currentAmount, walletBalance)) {
       toast.error('جمع تخصیص قلک‌ها از موجودی کیف پول بیشتر است.');
@@ -147,7 +159,7 @@ export function WalletSavingsPotsSection({
       } else {
         const nextOrder =
           pots.reduce((max, pot) => Math.max(max, pot.order_index ?? 0), -1) + 1;
-        const { error } = await supabase.from('wallet_savings_pots').insert({
+        const { data, error } = await supabase.from('wallet_savings_pots').insert({
           user_id: user.id,
           wallet_id: wallet.id,
           name,
@@ -155,9 +167,16 @@ export function WalletSavingsPotsSection({
           target_amount: targetAmount,
           current_amount: currentAmount,
           order_index: nextOrder,
-        });
+        }).select('id').single();
         if (error) throw error;
+        savedId = data.id;
         toast.success('قلک اضافه شد.');
+      }
+      if (savedId && (form.due || stored.potDates?.[savedId])) {
+        const potDates = { ...stored.potDates };
+        if (form.due) potDates[savedId] = form.due;
+        else delete potDates[savedId];
+        update({ potDates });
       }
       resetForm();
       await refresh();
@@ -223,7 +242,7 @@ export function WalletSavingsPotsSection({
       title="قلک‌ها"
       description="تخصیص مجازی داخل همین کیف؛ تراکنشی ثبت نمی‌شود."
       action={
-        <Button variant="link" size="sm" startIcon={<Plus />} onClick={openCreate}>
+        <Button variant="link" size="sm" startIcon={<Plus />} disabled={!ready} onClick={openCreate}>
           قلک جدید
         </Button>
       }
@@ -248,6 +267,8 @@ export function WalletSavingsPotsSection({
       ) : (
         <List>
           {pots.map((pot) => {
+            const due = parseJalaali(stored.potDates?.[pot.id]);
+            const pace = due && pot.target_amount ? savingsPace(Number(pot.target_amount), Number(pot.current_amount), due, todayJalaali()) : null;
             const progress = potProgressPercent(pot);
             return (
               <ListRow
@@ -265,6 +286,12 @@ export function WalletSavingsPotsSection({
                         </>
                       )}
                     </span>
+                    {due && pace && (
+                      <span className="text-caption text-fg-muted">
+                        {formatJalaaliHuman(due)} · {pace.left === 0 ? 'هدف تکمیل شد' : pace.expired ? 'مهلت گذشته' :
+                          <>ماهی <NativeAmount currency={cur} size="xs" value={cur === 'IRT' ? Math.ceil(pace.monthly) : Math.ceil(pace.monthly * 100) / 100} /></>}
+                      </span>
+                    )}
                     {progress != null && (
                       <ProgressBar value={Math.max(0, progress)} max={100} tone="positive" valueLabel={`${toPersianDigits(Math.round(progress))}٪`} />
                     )}
@@ -285,7 +312,7 @@ export function WalletSavingsPotsSection({
                 }
                 trailing={
                   <span className="flex">
-                    <IconButton size="sm" aria-label={`ویرایش ${pot.name}`} icon={<Pencil />} disabled={isSubmitting} onClick={() => openEdit(pot)} />
+                    <IconButton size="sm" aria-label={`ویرایش ${pot.name}`} icon={<Pencil />} disabled={!ready || isSubmitting} onClick={() => openEdit(pot)} />
                     <IconButton size="sm" aria-label={`حذف ${pot.name}`} icon={<Trash2 />} disabled={isSubmitting} onClick={() => void handleArchive(pot)} />
                   </span>
                 }
@@ -300,7 +327,7 @@ export function WalletSavingsPotsSection({
         onOpenChange={(o) => !o && resetForm()}
         title={form.editingId ? 'ویرایش قلک' : 'قلک جدید'}
         footer={
-          <Button type="submit" form="pot-form" size="lg" fullWidth loading={isSubmitting}>
+          <Button type="submit" form="pot-form" size="lg" fullWidth disabled={!ready} loading={isSubmitting}>
             {form.editingId ? 'ذخیره' : 'افزودن قلک'}
           </Button>
         }
@@ -339,6 +366,10 @@ export function WalletSavingsPotsSection({
           <Field label="هدف (اختیاری)">
             <AmountField value={form.targetAmount} onValueChange={(value) => setForm((prev) => ({ ...prev, targetAmount: value }))} {...amountProps} />
           </Field>
+          <Field label="تاریخ هدف پس‌انداز (اختیاری)">
+            <DateField value={form.due} onValueChange={due => setForm(prev => ({ ...prev, due }))} quickChips={false} />
+          </Field>
+          {form.due && <Button type="button" variant="link" onClick={() => setForm(prev => ({ ...prev, due: '' }))}>حذف تاریخ هدف</Button>}
         </form>
       </Sheet>
     </Section>

@@ -1,5 +1,6 @@
 'use client';
 
+import { useCashflowRows } from '@/features/dashboard/hooks/use-cashflow-rows';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/shared/lib/supabase/client';
 import { useAuth, useData } from '@/features/portfolio/PortfolioProvider';
@@ -15,8 +16,9 @@ const isoToMonth = (iso: string) => {
 
 /** Budget data for one month + the writes the screen needs. */
 export function useBudget(month: string) {
+  const transactions = useCashflowRows();
   const { user } = useAuth();
-  const { categories, transactions, spendingCaps, refresh } = useData();
+  const { categories, spendingCaps, refresh } = useData();
   const [envelopes, setEnvelopes] = useState<EnvelopeRow[]>([]);
   const [allocations, setAllocations] = useState<AllocationRow[]>([]);
   const [loaded, setLoaded] = useState(false);

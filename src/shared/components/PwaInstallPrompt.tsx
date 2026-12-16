@@ -46,7 +46,7 @@ function isSafari() {
   return /safari/i.test(ua) && !/chrome|android|crios|fxios|edgios/i.test(ua);
 }
 
-export function PwaInstallPrompt() {
+export function PwaInstallPrompt({ visible }: { visible: boolean }) {
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [storageReady, setStorageReady] = useState(false);
@@ -93,7 +93,7 @@ export function PwaInstallPrompt() {
   const showFallbackHint =
     !isInstalled && !dismissed && !promptEvent && !(isiOS() && isSafari());
 
-  if (!storageReady) return null;
+  if (!visible || !storageReady) return null;
   if (!showInstall && !showIosHint && !showFallbackHint) return null;
 
   return (
@@ -122,7 +122,7 @@ export function PwaInstallPrompt() {
         {showInstall
           ? 'خرجوک را روی صفحه‌ی اصلی نصب کن تا مثل اپ باز شود.'
           : showIosHint
-            ? 'در آیفون: Safari ← Share ← Add to Home Screen'
+            ? 'در سافاری از منوی اشتراک‌گذاری گزینهٔ Add to Home Screen را بزن.'
             : 'از منوی مرورگر «Install app» یا «Add to Home Screen» را بزن.'}
       </Banner>
     </div>

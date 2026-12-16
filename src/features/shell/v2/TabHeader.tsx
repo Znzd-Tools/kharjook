@@ -57,7 +57,7 @@ export function TabHeader({
 }) {
   const router = useRouter();
   const { user } = useAuth();
-  const { currencyMode, setCurrencyMode } = useUI();
+  const { currencyMode, setCurrencyMode, usdRateIsSet } = useUI();
 
   if (tab.key === "home") {
     return (
@@ -86,7 +86,8 @@ export function TabHeader({
               value={currencyMode}
               onValueChange={(v) => {
                 haptic("selection");
-                setCurrencyMode(v);
+                if (v === "USD" && !usdRateIsSet) router.push("/manage/rates");
+                else setCurrencyMode(v);
               }}
               options={[
                 { value: "TOMAN", label: "تومان" },

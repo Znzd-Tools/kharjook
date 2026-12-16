@@ -1,4 +1,4 @@
-import { dbRows, expect, open, test } from './fixtures';
+import { dbRows, expect, open, setRows, test } from './fixtures';
 
 type Tx = Record<string, unknown> & { id: string };
 type P = { id: string; name: string; currency?: string };
@@ -64,6 +64,9 @@ test('opening balance: "I owe him 300 USD" is saved as -300 and shown on his pag
 
 test('person → asset: USD person gives 100 cash dollars into the «دلار» asset', async ({ page }) => {
   const before = await dbRows<Tx>('transactions');
+  // Set a distinctive rate so an early render with a fallback cannot pass.
+  const rates = await dbRows('currency_rates');
+  await setRows('currency_rates', rates.map(r => r.currency === 'USD' ? {...r, toman_per_unit: 80000} : r));
   await open(page, '/transactions/new?type=TRANSFER');
   await page.getByRole('group', { name: 'از' }).getByRole('button', { name: 'بیشتر…' }).click();
   await page.getByRole('dialog').getByRole('button', { name: /سارا/ }).click();
@@ -71,12 +74,12 @@ test('person → asset: USD person gives 100 cash dollars into the «دلار» 
   await page.getByRole('dialog').getByRole('button', { name: /^دلار دلار/ }).click();
   await page.getByLabel('مبلغ انتقال', { exact: true }).fill('100');
   await expect(page.getByText('انتقال از شخص به دارایی مجاز نیست')).toHaveCount(0);
-  // Mock: USD rate 60,000, «دلار» asset price 100,000 → 100 USD = 6M Toman = 60 units.
+  // Mock: USD rate 80,000, «دلار» asset price 100,000 → 100 USD = 8M Toman = 80 units.
   // The line under the amount shows this before saving.
-  await expect(page.getByText('به دلار اضافه می‌شود: ۶۰ دلار')).toBeVisible();
+  await expect(page.getByText('به دلار اضافه می‌شود: ۸۰ دلار')).toBeVisible();
   await page.getByRole('button', { name: 'ثبت انتقال' }).click();
   await expect.poll(async () => (await newRows(before)).length).toBe(1);
   expect((await newRows(before))[0]).toMatchObject({
-    source_person_id: 'p-usd', source_amount: 100, target_asset_id: 'usd', target_amount: 60, asset_id: 'usd', amount: 60, price_toman: 100000,
+    source_person_id: 'p-usd', source_amount: 100, target_asset_id: 'usd', target_amount: 80, asset_id: 'usd', amount: 80, price_toman: 100000,
   });
 });

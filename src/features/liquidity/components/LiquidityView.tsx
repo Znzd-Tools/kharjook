@@ -20,7 +20,6 @@ import {
   Section,
   SegmentedControl,
   Skeleton,
-  StatTile,
   Text,
   toPersianDigits,
 } from '@/design-system';
@@ -29,6 +28,7 @@ import { useData, useUI } from '@/features/portfolio/PortfolioProvider';
 import { calculateAssetStats } from '@/shared/utils/calculate-asset-stats';
 import { useMoneyPlanData } from '@/features/money-plan/hooks/use-money-plan-data';
 import { JALALI_MONTHS, formatJalaali, formatJalaaliHuman, parseJalaali, todayJalaali } from '@/shared/utils/jalali';
+import { Spendable } from './Spendable';
 import { useLiquiditySettings } from '../hooks/use-liquidity-settings';
 import {
   computeLiquidity,
@@ -194,9 +194,17 @@ export function LiquidityView() {
     </div>
   );
 
+  const spendable = (
+    <Spendable settings={settings} incomes={incomes}>
+      <div className="mt-3">
+        <NumberSetting label="تأخیر حقوق از اول ماه میلادی (روز)" value={settings.salaryLagDays} min={0} max={30} onChange={(v) => update({ salaryLagDays: v })} />
+      </div>
+    </Spendable>
+  );
   if (!walletsReady) {
     return (
       <div className="space-y-3 px-(--ds-gutter) pt-1">
+        {spendable}
         <div className="space-y-3 rounded-card bg-panel p-4">
           <Text variant="title">چک نقدینگی</Text>
           <Text variant="callout" tone="muted">
@@ -214,6 +222,7 @@ export function LiquidityView() {
   if (budget == null) {
     return (
       <div className="space-y-3 px-(--ds-gutter) pt-1">
+        {spendable}
         <div className="space-y-3 rounded-card bg-panel p-4">
           <Text variant="title">بودجه‌ی روزمره</Text>
           <Text variant="callout" tone="muted">
@@ -261,6 +270,7 @@ export function LiquidityView() {
 
   return (
     <div className="space-y-5 px-(--ds-gutter) pt-1 pb-8">
+      {spendable}
       {/* 1. The answer */}
       <section className="space-y-4 rounded-card bg-panel p-4" aria-label="چک نقدینگی">
         <div className="flex items-center justify-between gap-2">
@@ -635,7 +645,6 @@ export function LiquidityView() {
               <div className="grid grid-cols-2 gap-3">
                 <NumberSetting label="روز انتقال ماهانه" value={settings.fundingDay} min={1} max={31} onChange={(v) => update({ fundingDay: v })} />
                 <NumberSetting label="انتقال چک، چند روز قبل" value={settings.chequeLeadDays} min={0} max={30} onChange={(v) => update({ chequeLeadDays: v })} />
-                <NumberSetting label="تأخیر حقوق (روز)" value={settings.salaryLagDays} min={0} max={30} onChange={(v) => update({ salaryLagDays: v })} />
                 <NumberSetting label="حاشیه‌ی قیمت (٪)" value={settings.bufferPercent} min={0} max={20} onChange={(v) => update({ bufferPercent: v })} />
               </div>
             </div>

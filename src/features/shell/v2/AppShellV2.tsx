@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { Fab, Spinner, TabBar, type TabBarItem } from '@/design-system';
+import { Banner, Button, Fab, Spinner, TabBar, type TabBarItem } from '@/design-system';
 import { RefreshCw } from '@/design-system/icons';
 import { usePullToRefresh } from './use-pull-to-refresh';
 import { CalendarDays, Home, PieChart, Receipt } from '@/design-system/icons';
@@ -31,7 +31,7 @@ const ICONS = {
 export function AppShellV2({ children, modal }: { children: ReactNode; modal: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { upcomingDeadlines, checks, activeSubscriptions, refresh } = useData();
+  const { upcomingDeadlines, checks, activeSubscriptions, refresh, dataFetchError, hasSnapshot } = useData();
   const mainRef = useRef<HTMLElement>(null);
   const ptr = usePullToRefresh(mainRef, async () => {
     await refresh();
@@ -67,7 +67,7 @@ export function AppShellV2({ children, modal }: { children: ReactNode; modal: Re
     <div className="flex min-h-dvh justify-center bg-canvas font-sans text-fg">
       <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-canvas sm:max-w-md sm:border-x sm:border-line">
         <RouteTransitionBar />
-        <PwaInstallPrompt />
+        <PwaInstallPrompt visible={pathname === '/settings'} />
         {(ptr.pull > 0 || ptr.busy) && (
           <div
             aria-live="polite"
@@ -91,9 +91,13 @@ export function AppShellV2({ children, modal }: { children: ReactNode; modal: Re
           className={root ? 'relative flex-1 overflow-x-hidden overflow-y-auto scrollbar-hide pb-28' : 'relative flex-1 overflow-x-hidden overflow-y-auto scrollbar-hide'}
         >
           {root && tab && <TabHeader tab={tab} pathname={pathname} onSearch={() => setSearchOpen(true)} />}
-          {children}
+          {dataFetchError && (
+            <Banner tone="negative" title={hasSnapshot ? 'دریافت اطلاعات کامل نشد. آخرین اطلاعات ذخیره‌شده را می‌بینی.' : 'دریافت اطلاعات کامل نشد.'}
+              action={<Button size="sm" variant="link" onClick={() => void refresh()}>تلاش دوباره</Button>} />
+          )}
+          {(!dataFetchError || hasSnapshot) && children}
         </main>
-        {modal}
+        {(!dataFetchError || hasSnapshot) && modal}
         {root && (
           <TabBar
             className="absolute inset-x-0 bottom-0"

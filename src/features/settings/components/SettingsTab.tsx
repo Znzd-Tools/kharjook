@@ -1,5 +1,6 @@
 'use client';
 
+import { useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Avatar, Button, List, ListRow, Section, SegmentedControl, TopBar, toast, useConfirm } from '@/design-system';
@@ -16,7 +17,13 @@ const LINKS = [
   { href: '/manage/price-sources', title: 'منابع قیمت', icon: <TrendingUp />, tone: 'lemon' as const },
 ];
 
+const subscribe = (cb: () => void) => {
+  window.addEventListener('kj-theme', cb);
+  return () => window.removeEventListener('kj-theme', cb);
+};
+
 export function SettingsTab() {
+  const theme = useSyncExternalStore(subscribe, () => document.documentElement.dataset.theme ?? 'dark', () => 'dark');
   const router = useRouter();
   const confirm = useConfirm();
   const { user, logout } = useAuth();
@@ -49,6 +56,14 @@ export function SettingsTab() {
         </div>
 
         <Section title="نمایش">
+          <SegmentedControl aria-label="رنگ‌بندی برنامه" value={theme}
+            options={[{ value: 'dark', label: 'تیره' }, { value: 'light', label: 'روشن' }, { value: 'system', label: 'سیستم' }]}
+            onValueChange={(v) => {
+              document.documentElement.dataset.theme = v;
+              try { localStorage.setItem('kj_theme', v); } catch { toast.warning('تنظیم فقط در این صفحه اعمال شد'); }
+              window.dispatchEvent(new Event('kj-theme'));
+            }} />
+
           <div className="flex items-center justify-between gap-4 rounded-card bg-panel p-4">
             <span className="text-callout font-medium text-fg">واحد نمایش مبالغ</span>
             <SegmentedControl

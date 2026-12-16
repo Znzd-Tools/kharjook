@@ -1,5 +1,6 @@
 'use client';
 
+import { useCashflowRows } from '@/features/dashboard/hooks/use-cashflow-rows';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Amount, Avatar, Banner, ListRow, SegmentedControl, Text } from '@/design-system';
@@ -28,7 +29,8 @@ import {
 const REPORT_SCOPES: PeriodKind[] = ['month', 'year', 'all'];
 
 export function ReportsIndexView() {
-  const { transactions, categories, wallets, assets, dailyPrices } = useData();
+  const transactions = useCashflowRows();
+  const { categories, wallets, assets, dailyPrices } = useData();
   const { usdRate, currencyMode } = useUI();
   const todayStr = useMemo(() => formatJalaali(todayJalaali()), []);
   const [scope, setScope] = useState<PeriodKind>('month');
@@ -230,6 +232,10 @@ export function ReportsIndexView() {
 
   return (
     <div className="space-y-5 px-(--ds-gutter) pt-1 pb-6">
+      <div className="grid grid-cols-2 gap-2">
+        <Link href="/reports/growth" className="ds-focus rounded-card bg-panel p-3 font-semibold">رشد واقعی سرمایه<span className="mt-1 block text-caption font-normal text-fg-muted">بازده دلاری و تورم</span></Link>
+        <Link href="/reports/weekly" className="ds-focus rounded-card bg-panel p-3 font-semibold">رفتار خرج هفتگی<span className="mt-1 block text-caption font-normal text-fg-muted">مقایسه دسته‌ها</span></Link>
+      </div>
       <SegmentedControl<PeriodKind>
         aria-label="دوره گزارش"
         value={scope}

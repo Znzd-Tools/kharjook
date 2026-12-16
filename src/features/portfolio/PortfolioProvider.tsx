@@ -16,7 +16,7 @@ import { supabase } from '@/shared/lib/supabase/client';
 import { cacheClear, cacheGet, cacheSet } from '@/shared/lib/cache/idb-cache';
 import { useToast } from '@/shared/components/Toast';
 import {
-  fetchProviderQuotes,
+  fetchProviderQuotesDetailed,
   mergeById,
   mergeCurrencyRates,
   mergeDailyPrices,
@@ -55,7 +55,30 @@ import type {
 import type { PriceSource } from '@/features/prices/constants/price-sources';
 
 const USD_RATE_SOURCE_SLUG = 'abantether.usdt';
-const TRANSACTIONS_PAGE_SIZE = 200;
+// A partial series can turn a missing trade into fictitious profit. Check the
+// exact count and stable keys before publishing a new portfolio snapshot.
+async function completeRows<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: unknown; count: number | null }>,
+  key: (row: T) => string,
+) {
+  const size = 200;
+  const first = await page(0, size - 1);
+  if (first.error) throw first.error;
+  const rows = [...(first.data ?? [])] as T[];
+  const count = first.count;
+  if (count == null) throw new Error('Missing portfolio row count');
+  // Limit simultaneous requests when a user has many years of daily prices.
+  for (let start = size; start < count; start += 4 * size) {
+    const pages = await Promise.all(Array.from({ length: Math.min(4, Math.ceil((count - start) / size)) }, (_, i) =>
+      page(start + i * size, start + (i + 1) * size - 1)));
+    for (const result of pages) {
+      if (result.error) throw result.error;
+      rows.push(...(result.data ?? []) as T[]);
+    }
+  }
+  if (rows.length !== count || new Set(rows.map(key)).size !== count) throw new Error('Incomplete portfolio page');
+  return rows;
+}
 
 interface AuthValue {
   user: AuthUser | null;
@@ -100,11 +123,12 @@ interface DataValue {
    * settled: the cached data shows.
    */
   isDataSettled: boolean;
+  hasSnapshot: boolean;
   spendingCaps: CategorySpendingCap[];
   checks: Check[];
   activeSubscriptions: Subscription[];
   upcomingDeadlines: Array<
-    LoanInstallment & { loanTitle?: string; loanCurrency?: Loan['currency'] }
+    LoanInstallment & { loanTitle?: string; loanCurrency?: Loan['currency']; loanAssetId?: string | null; loanWalletId?: string | null }
   >;
   setCategories: Dispatch<SetStateAction<Category[]>>;
   setAssets: Dispatch<SetStateAction<Asset[]>>;
@@ -117,17 +141,12 @@ interface DataValue {
   setPriceSourceSettings: Dispatch<SetStateAction<PriceSourceSetting[]>>;
   setPriceSources: Dispatch<SetStateAction<PriceSourceRecord[]>>;
   refresh: () => Promise<void>;
-  refreshAll: () => Promise<void>;
+  refreshAll: () => Promise<boolean>;
 }
 
 interface UIValue {
   currencyMode: CurrencyMode;
-  /**
-   * Tomans per 1 USD — derived from `currency_rates.USD`. Falls back to a
-   * sane constant only so math (divisions, conversions) never blows up
-   * before the user has set a rate. Use `usdRateIsSet` to know whether
-   * the value is real or a placeholder.
-   */
+  /** Zero means no USD quote. Never persist a made-up conversion. */
   usdRate: number;
   usdRateIsSet: boolean;
   setCurrencyMode: Dispatch<SetStateAction<CurrencyMode>>;
@@ -138,7 +157,6 @@ const AuthContext = createContext<AuthValue | null>(null);
 const DataContext = createContext<DataValue | null>(null);
 const UIContext = createContext<UIValue | null>(null);
 
-const FALLBACK_USD_RATE = 60000;
 
 const CURRENCY_MODE_KEY = 'kj_currency_mode';
 /** Bump when the cached shape changes; old snapshots are then ignored. */
@@ -159,7 +177,7 @@ interface PortfolioSnapshot {
   spendingCaps: CategorySpendingCap[];
   checks: Check[];
   activeSubscriptions: Subscription[];
-  upcomingDeadlines: Array<LoanInstallment & { loanTitle?: string; loanCurrency?: Loan['currency'] }>;
+  upcomingDeadlines: Array<LoanInstallment & { loanTitle?: string; loanCurrency?: Loan['currency']; loanAssetId?: string | null; loanWalletId?: string | null }>;
 }
 
 export interface PortfolioProviderProps {
@@ -189,12 +207,13 @@ export function PortfolioProvider({
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [dataFetchError, setDataFetchError] = useState(false);
   const [transactionsFullyLoaded, setTransactionsFullyLoaded] = useState(true);
+  const [cachedFor, setCachedFor] = useState<string>();
   const [hasFreshData, setHasFreshData] = useState(false);
   const [spendingCaps, setSpendingCaps] = useState<CategorySpendingCap[]>([]);
   const [checks, setChecks] = useState<Check[]>([]);
   const [activeSubscriptions, setActiveSubscriptions] = useState<Subscription[]>([]);
   const [upcomingDeadlines, setUpcomingDeadlines] = useState<
-    Array<LoanInstallment & { loanTitle?: string; loanCurrency?: Loan['currency'] }>
+    Array<LoanInstallment & { loanTitle?: string; loanCurrency?: Loan['currency']; loanAssetId?: string | null; loanWalletId?: string | null }>
   >([]);
 
   const [currencyMode, setCurrencyModeState] = useState<CurrencyMode>('TOMAN');
@@ -226,9 +245,11 @@ export function PortfolioProvider({
   const fetchSeq = useRef(0);
   /** True once server data has been applied (cache must not overwrite it). */
   const freshLoaded = useRef(false);
+  const cacheWrite = useRef<Promise<unknown>>(Promise.resolve());
+  const signingOut = useRef(false);
 
   const refreshInternal = useCallback(async (includeExternal: boolean) => {
-    if (!user) return;
+    if (!user || signingOut.current) return;
     const seq = ++fetchSeq.current;
     setIsLoadingData(true);
     setDataFetchError(false);
@@ -262,14 +283,10 @@ export function PortfolioProvider({
           .is('archived_at', null)
           .order('order_index', { ascending: true, nullsFirst: false })
           .order('created_at', { ascending: true }),
-        supabase
-          .from('transactions')
-          .select('*', { count: 'exact' })
-          .order('created_at', { ascending: false })
-          // Tie-breaker: rows inserted in one statement (import, convert)
-          // share `created_at`; without it, pages can repeat or skip rows.
-          .order('id', { ascending: false })
-          .range(0, TRANSACTIONS_PAGE_SIZE - 1),
+        completeRows<Transaction>((from, to) =>
+          supabase.from('transactions').select('*', { count: 'exact' })
+            .order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, to),
+          tx => tx.id),
         supabase
           .from('wallets')
           .select('*')
@@ -282,10 +299,10 @@ export function PortfolioProvider({
           .select('*')
           .order('order_index', { ascending: true, nullsFirst: false })
           .order('created_at', { ascending: true }),
-        supabase
-          .from('daily_prices')
-          .select('*')
-          .order('date_string', { ascending: false }),
+        completeRows<DailyPrice>((from, to) =>
+          supabase.from('daily_prices').select('*', { count: 'exact' })
+            .order('date_string', { ascending: false }).order('asset_id').range(from, to),
+          p => p.asset_id + '/' + p.date_string),
         supabase
           .from('goals')
           .select('*')
@@ -308,12 +325,10 @@ export function PortfolioProvider({
           .is('deleted_at', null)
           .eq('status', 'active')
           .order('next_due_date_string', { ascending: true }),
-        supabase
-          .from('loan_installments')
-          .select('*')
-          .eq('is_paid', false)
-          .order('due_date_string', { ascending: true })
-          .limit(120),
+        completeRows<LoanInstallment>((from, to) =>
+          supabase.from('loan_installments').select('*', { count: 'exact' }).eq('is_paid', false)
+            .order('due_date_string').order('id').range(from, to),
+          i => i.id),
         supabase.from('wallets').select('*').not('archived_at', 'is', null).order('archived_at', { ascending: false }),
         supabase.from('assets').select('*').not('archived_at', 'is', null).order('archived_at', { ascending: false }),
       ]);
@@ -322,76 +337,47 @@ export function PortfolioProvider({
 
       if (catRes.error) throw catRes.error;
       if (astRes.error) throw astRes.error;
-      if (txRes.error) throw txRes.error;
       if (walRes.error) throw walRes.error;
       if (rateRes.error) throw rateRes.error;
       if (perRes.error) throw perRes.error;
-      if (dpRes.error) throw dpRes.error;
       if (goalRes.error) throw goalRes.error;
       if (pssRes.error) throw pssRes.error;
       if (psRes.error) throw psRes.error;
       if (capsRes.error) throw capsRes.error;
       if (checksRes.error) throw checksRes.error;
       if (subsRes.error) throw subsRes.error;
-      if (instRes.error) throw instRes.error;
+      if (archWalRes.error) throw archWalRes.error;
+      if (archAstRes.error) throw archAstRes.error;
 
       const nextCategories = (catRes.data as Category[]) || [];
       let nextAssets = (astRes.data as Asset[]) || [];
-      const firstTransactionPage = (txRes.data as Transaction[]) || [];
-      const transactionTotalCount = txRes.count ?? firstTransactionPage.length;
-      // Load every page BEFORE anything is shown or computed: totals from only
-      // the newest page are wrong and would change on screen page by page.
-      // Pages load in parallel (the total is known). Duplicates (a row added
-      // while loading shifts offsets) are dropped: a doubled BUY doubles a holding.
-      const nextTransactions = [...firstTransactionPage];
-      if (transactionTotalCount > TRANSACTIONS_PAGE_SIZE) {
-        const offsets: number[] = [];
-        for (let o = TRANSACTIONS_PAGE_SIZE; o < transactionTotalCount; o += TRANSACTIONS_PAGE_SIZE) offsets.push(o);
-        const pages = await Promise.all(
-          offsets.map((o) =>
-            supabase
-              .from('transactions')
-              .select('*')
-              .order('created_at', { ascending: false })
-              .order('id', { ascending: false })
-              .range(o, o + TRANSACTIONS_PAGE_SIZE - 1)
-          )
-        );
-        const seen = new Set(nextTransactions.map((tx) => tx.id));
-        for (const page of pages) {
-          if (page.error) throw page.error;
-          for (const tx of (page.data as Transaction[]) ?? []) {
-            if (seen.has(tx.id)) continue;
-            seen.add(tx.id);
-            nextTransactions.push(tx);
-          }
-        }
-      }
+      const nextTransactions = txRes;
       const nextWallets = (walRes.data as Wallet[]) || [];
       let nextCurrencyRates = (rateRes.data as CurrencyRate[]) || [];
       const nextPersons = (perRes.data as Person[]) || [];
-      let nextDailyPrices = (dpRes.data as DailyPrice[]) || [];
+      let nextDailyPrices = dpRes;
       const nextGoals = (goalRes.data as Goal[]) || [];
       let nextPriceSourceSettings = (pssRes.data as PriceSourceSetting[]) || [];
       let nextPriceSources = (psRes.data as PriceSourceRecord[]) || [];
       const nextSpendingCaps = (capsRes.data as CategorySpendingCap[]) || [];
       const nextChecks = (checksRes.data as Check[]) || [];
       const nextActiveSubscriptions = (subsRes.data as Subscription[]) || [];
-      const installments = (instRes.data as LoanInstallment[]) || [];
+      const installments = instRes;
 
       let nextUpcomingDeadlines: Array<
-        LoanInstallment & { loanTitle?: string; loanCurrency?: Loan['currency'] }
+        LoanInstallment & { loanTitle?: string; loanCurrency?: Loan['currency']; loanAssetId?: string | null; loanWalletId?: string | null }
       > = [];
       if (installments.length > 0) {
         const loanIds = Array.from(new Set(installments.map((item) => item.loan_id)));
-        const { data: loansData } = await supabase
+        const { data: loansData, error: loanError } = await supabase
           .from('loans')
-          .select('id,title,currency')
+          .select('id,title,currency,asset_id,default_wallet_id')
           .in('id', loanIds)
           .is('deleted_at', null);
         if (seq !== fetchSeq.current) return;
+        if (loanError) throw loanError;
         const loanMap = new Map(
-          ((loansData ?? []) as Pick<Loan, 'id' | 'title' | 'currency'>[]).map((loan) => [
+          ((loansData ?? []) as Pick<Loan, 'id' | 'title' | 'currency' | 'asset_id' | 'default_wallet_id'>[]).map((loan) => [
             loan.id,
             loan,
           ])
@@ -400,6 +386,8 @@ export function PortfolioProvider({
         nextUpcomingDeadlines = installments.filter((item) => loanMap.has(item.loan_id)).map((item) => ({
           ...item,
           loanTitle: loanMap.get(item.loan_id)?.title,
+          loanAssetId: loanMap.get(item.loan_id)?.asset_id,
+          loanWalletId: loanMap.get(item.loan_id)?.default_wallet_id,
           loanCurrency: loanMap.get(item.loan_id)?.currency,
         }));
       }
@@ -420,6 +408,7 @@ export function PortfolioProvider({
       const priceSourceCatalog = recordsToCatalog(nextPriceSources);
       const conversionConfigs = buildConversionConfigMap(nextPriceSourceSettings);
 
+      let quotesComplete = false;
       if (includeExternal) {
         try {
           const providerSlugs = Array.from(
@@ -431,10 +420,12 @@ export function PortfolioProvider({
           );
 
           if (providerSlugs.length > 0) {
-            const quotesRaw = await fetchProviderQuotes(
+            const result = await fetchProviderQuotesDetailed(
               providerSlugs,
               catalogToApiSources(priceSourceCatalog)
             );
+            const quotesRaw = result.quotes;
+            quotesComplete = !result.failedProviders.length && !result.unresolvedSlugs.length && !result.unknownRequestedSlugs.length;
             const usdQuote = quotesRaw.find((quote) => quote.slug === USD_RATE_SOURCE_SLUG);
             const effectiveUsdRate =
               usdQuote?.priceToman && usdQuote.priceToman > 0
@@ -444,6 +435,7 @@ export function PortfolioProvider({
                       ?.toman_per_unit ?? 0
                   );
 
+            if (!usdQuote || !(usdQuote.priceToman > 0)) quotesComplete = false;
             if (usdQuote && usdQuote.priceToman > 0) {
               const freshRates = await persistCurrencyRate(
                 user.id,
@@ -474,10 +466,12 @@ export function PortfolioProvider({
             }
           }
         } catch (error) {
+          quotesComplete = false;
           console.error('external price sync failed', error);
         }
       }
 
+      if (seq !== fetchSeq.current) return;
       setCategories(nextCategories);
       setAssets(nextAssets);
       setTransactions(nextTransactions);
@@ -486,8 +480,8 @@ export function PortfolioProvider({
       setPersons(nextPersons);
       setDailyPrices(nextDailyPrices);
       setGoals(nextGoals);
-      setArchivedWallets(archWalRes.error ? [] : ((archWalRes.data as Wallet[]) ?? []));
-      setArchivedAssets(archAstRes.error ? [] : ((archAstRes.data as Asset[]) ?? []));
+      setArchivedWallets((archWalRes.data as Wallet[]) ?? []);
+      setArchivedAssets((archAstRes.data as Asset[]) ?? []);
       setPriceSourceSettings(nextPriceSourceSettings);
       setPriceSources(nextPriceSources);
       setSpendingCaps(nextSpendingCaps);
@@ -498,6 +492,7 @@ export function PortfolioProvider({
       setHasFreshData(true);
 
       setTransactionsFullyLoaded(true);
+      return quotesComplete;
     } catch (error) {
       if (seq !== fetchSeq.current) return;
       console.error('Error fetching data:', error);
@@ -520,6 +515,7 @@ export function PortfolioProvider({
     void cacheGet<PortfolioSnapshot>(cacheKey).then((snap) => {
       // Never overwrite data that already came from the server.
       if (cancelled || !snap || freshLoaded.current) return;
+      setCachedFor(cacheKey);
       setCategories(snap.categories);
       setAssets(snap.assets);
       setTransactions(snap.transactions);
@@ -544,12 +540,13 @@ export function PortfolioProvider({
   useEffect(() => {
     if (!cacheKey || !freshLoaded.current || !transactionsFullyLoaded || isLoadingData) return;
     const id = window.setTimeout(() => {
+      if (!freshLoaded.current || signingOut.current) return;
       const snap: PortfolioSnapshot = {
         savedAt: Date.now(),
         categories, assets, transactions, wallets, currencyRates, persons, dailyPrices, goals,
         priceSourceSettings, priceSources, spendingCaps, checks, activeSubscriptions, upcomingDeadlines,
       };
-      void cacheSet(cacheKey, snap);
+      cacheWrite.current = cacheWrite.current.then(() => cacheSet(cacheKey, snap));
     }, 800);
     return () => window.clearTimeout(id);
   }, [
@@ -562,7 +559,7 @@ export function PortfolioProvider({
   }, [refreshInternal]);
 
   const refreshAll = useCallback(async () => {
-    await refreshInternal(true);
+    return (await refreshInternal(true)) === true;
   }, [refreshInternal]);
 
   useEffect(() => {
@@ -649,6 +646,9 @@ export function PortfolioProvider({
     if (user) {
       void refresh();
     } else {
+      ++fetchSeq.current;
+      setHasFreshData(false);
+      setCachedFor(undefined);
       setCategories([]);
       setAssets([]);
       setTransactions([]);
@@ -672,9 +672,19 @@ export function PortfolioProvider({
 
   const logout = useCallback(async () => {
     setIsLoadingAuth(true);
-    await cacheClear();
-    await supabase.auth.signOut();
-    setIsLoadingAuth(false);
+    // Invalidate outstanding reads and drain any IndexedDB put before clearing.
+    // Otherwise the delayed snapshot can recreate local data after logout.
+    signingOut.current = true;
+    freshLoaded.current = false;
+    ++fetchSeq.current;
+    try {
+      await cacheWrite.current;
+      await cacheClear();
+      await supabase.auth.signOut();
+    } finally {
+      signingOut.current = false;
+      setIsLoadingAuth(false);
+    }
   }, []);
 
   const toggleCurrency = useCallback(() => {
@@ -709,6 +719,7 @@ export function PortfolioProvider({
       isLoadingData,
       dataFetchError,
       transactionsFullyLoaded,
+      hasSnapshot: hasFreshData || cachedFor === cacheKey,
       isDataSettled: dataFetchError || (hasFreshData && transactionsFullyLoaded),
       spendingCaps,
       checks,
@@ -729,6 +740,8 @@ export function PortfolioProvider({
     }),
     [
       hasFreshData,
+      cachedFor,
+      cacheKey,
       categories,
       assets,
       transactions,
@@ -757,10 +770,10 @@ export function PortfolioProvider({
   const uiValue = useMemo<UIValue>(() => {
     const stored = currencyRates.find((r) => r.currency === 'USD');
     const storedNum = stored ? Number(stored.toman_per_unit) : 0;
-    const isSet = storedNum > 0;
+    const isSet = Number.isFinite(storedNum) && storedNum > 0;
     return {
-      currencyMode,
-      usdRate: isSet ? storedNum : FALLBACK_USD_RATE,
+      currencyMode: isSet ? currencyMode : 'TOMAN',
+      usdRate: isSet ? storedNum : 0,
       usdRateIsSet: isSet,
       setCurrencyMode,
       toggleCurrency,

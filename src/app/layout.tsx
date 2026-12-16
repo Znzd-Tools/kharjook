@@ -53,7 +53,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: PWA_CANVAS_COLOR,
-  colorScheme: 'dark',
+  colorScheme: 'light dark',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
@@ -66,10 +66,14 @@ export default function RootLayout({
 }>) {
   return (
     <html
+      suppressHydrationWarning
       lang="fa"
       dir="rtl"
       className={`${iranSansX.variable} h-full antialiased ss02`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: "try{document.documentElement.dataset.theme=localStorage.getItem('kj_theme')||'dark'}catch{}" }} />
+      </head>
       <body className="min-h-full flex flex-col font-sans">
         {children}
         <ServiceWorkerRegistrar />

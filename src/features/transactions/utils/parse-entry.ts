@@ -86,6 +86,9 @@ export function parseQuickText(raw: string, ctx: { categories: Category[]; walle
       }
       const mult = MULTIPLIERS.find(([re]) => re.test(suffix));
       if (mult) value *= mult[1];
+      // In colloquial Persian, «۱۲۵ تومن» often means 125 thousand.
+      // Keep literal تومان exact. The user always sees the editable draft.
+      if (!mult && (suffix === 'تومن' || (!suffix && tokens[i + 1] === 'تومن')) && value > 0 && value < 1000) value *= 1000;
       amount = value;
       used.add(i);
       if (consumedNext) used.add(i + 1);
@@ -94,7 +97,9 @@ export function parseQuickText(raw: string, ctx: { categories: Category[]; walle
   }
 
   const kind = type === 'INCOME' ? 'income' : 'expense';
-  const category = matchByName(text, ctx.categories.filter((c) => c.kind === kind));
+  const matching = ctx.categories.filter(c => c.kind === kind);
+  const category = matchByName(text, matching) ?? (type === 'EXPENSE' && /اسنپ|تپسی/.test(text)
+    ? matching.find(c => /رفت\s*و\s*آمد|حمل\s*و\s*نقل|تاکسی/.test(normalize(c.name))) : null);
   const wallet = matchByName(text, ctx.wallets.filter((w) => !w.archived_at));
   // An income keyword that is ALSO a category name (e.g. "حقوق") still sets the type.
   if (!category && type === 'EXPENSE') {
@@ -109,6 +114,7 @@ export function parseQuickText(raw: string, ctx: { categories: Category[]; walle
     .filter((tok) => !(category && normalize(category.name).split(' ').includes(tok)))
     .filter((tok) => !(wallet && normalize(wallet.name).split(' ').includes(tok)))
     .join(' ')
+    .replace(/ (از|به)$/, '')
     .trim();
 
   return { source: 'text', type, amount, categoryId: category?.id ?? null, walletId: wallet?.id ?? null, note };
