@@ -14,7 +14,6 @@ const LOCAL_KEY = 'kharjook:liquidity-settings:v1';
 export type StoredLiquiditySettings = Partial<LiquiditySettings> & {
   plans?: Plan[];
   potDates?: Record<string, string>;
-  inflation?: number | null;
 };
 
 // One preference JSON per account. A slow first write must never land after
@@ -68,8 +67,6 @@ function clean(raw: unknown): StoredLiquiditySettings {
       Object.entries(o.potDates).filter(([, d]) => typeof d === 'string' && parseJalaali(d))
     );
   }
-  if (typeof o.inflation === 'number' && Number.isFinite(o.inflation) && o.inflation > -100)
-    out.inflation = o.inflation;
   // A 14-day budget under 100 thousand Toman is a typing slip (an old version saved the first digit): drop it.
   if (out.dailyBudget14d != null && out.dailyBudget14d < 100_000) delete out.dailyBudget14d;
   return out;

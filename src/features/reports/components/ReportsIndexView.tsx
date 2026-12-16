@@ -232,10 +232,6 @@ export function ReportsIndexView() {
 
   return (
     <div className="space-y-5 px-(--ds-gutter) pt-1 pb-6">
-      <div className="grid grid-cols-2 gap-2">
-        <Link href="/reports/growth" className="ds-focus rounded-card bg-panel p-3 font-semibold">رشد واقعی سرمایه<span className="mt-1 block text-caption font-normal text-fg-muted">بازده دلاری و تورم</span></Link>
-        <Link href="/reports/weekly" className="ds-focus rounded-card bg-panel p-3 font-semibold">رفتار خرج هفتگی<span className="mt-1 block text-caption font-normal text-fg-muted">مقایسه دسته‌ها</span></Link>
-      </div>
       <SegmentedControl<PeriodKind>
         aria-label="دوره گزارش"
         value={scope}

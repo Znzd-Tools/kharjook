@@ -2,11 +2,11 @@
 
 import Link from 'next/link';
 import { Amount, Banner, List, ListRow, Section, Skeleton, usePrivacy } from '@/design-system';
-import { ArrowDownLeft, ArrowUpLeft, ArrowLeftRight, Coins } from '@/design-system/icons';
+import { ArrowDownLeft, ArrowUpLeft, ArrowLeftRight, CalendarDays, ChevronLeft, Coins, TrendingUp } from '@/design-system/icons';
 import { useLiquiditySettings } from '@/features/liquidity/hooks/use-liquidity-settings';
 import { useForecast } from '@/features/liquidity/hooks/use-forecast';
 import { daysLeftLabel, type TimelineItem } from '@/features/deadlines/utils/timeline';
-import { behavior } from '@/features/reports/utils/behavior';
+import { monthlyExpenseChange } from '../utils/monthly-expense-change';
 import { useData } from '@/features/portfolio/PortfolioProvider';
 import { useCashflowRows } from '../hooks/use-cashflow-rows';
 import { describeTransaction } from '@/features/transactions/utils/describe-transaction';
@@ -22,52 +22,59 @@ export function DailyBrief({ next }: { next?: TimelineItem }) {
   const hidden = usePrivacy();
   if (error) return <Banner tone="warning">برای نمایش مانده قابل خرج، اطلاعات را تازه کن.</Banner>;
   if (!r || !ready) return <Skeleton className="h-24 rounded-card" />;
-  const month = behavior(rows, categories, today, true);
-  const top = month.changes.find((c) => c.pct != null && c.pct !== 0 && c.id);
+  const change = hidden ? null : monthlyExpenseChange(rows, categories, today);
+  const short = r.free < 0;
   return (
-    <section aria-label="خلاصه امروز" className="space-y-2 px-1">
-      <Link href="/liquidity" className="ds-focus block rounded-control text-body leading-8">
-        تا حقوق بعدی در {dayLabel(r.salary)}،{' '}
-        <Amount
-          value={Math.abs(r.free)}
-          size="md"
-          compact
-          fractionDigits={1}
-          tone={r.free < 0 ? 'negative' : 'positive'}
-        />
-        {r.free < 0 ? ' کسری داری.' : ' قابل خرج داری.'}
-        {r.free > 0 && (
-          <>
-            {' '}
-            روزی <Amount value={r.daily} compact size="sm" />.
-          </>
-        )}
+    <section aria-label="خلاصه امروز" className="space-y-2">
+      <Link
+        href="/liquidity"
+        className="ds-focus flex items-center justify-between gap-2 rounded-control px-1 py-1 hover:bg-hover active:bg-hover"
+      >
+        <div className="min-w-0 space-y-1">
+          <p className="text-callout text-fg-muted">
+            تا حقوق بعدی در {dayLabel(r.salary)} · {r.count.toLocaleString('fa-IR')} روز دیگر
+          </p>
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <Amount
+              value={Math.abs(r.free)}
+              size="lg"
+              compact
+              fractionDigits={1}
+              tone={short ? 'negative' : 'positive'}
+            />
+            <span className="text-callout">{short ? 'کسری داری' : 'قابل خرج داری'}</span>
+          </div>
+          {r.free > 0 && (
+            <p className="text-caption text-fg-muted">
+              روزی <Amount value={r.daily} compact size="sm" />
+            </p>
+          )}
+        </div>
+        <ChevronLeft className="size-5 shrink-0 text-fg-muted" aria-hidden />
+        <span className="sr-only">جزئیات نقدینگی</span>
       </Link>
-      <div className="space-y-1 text-callout leading-6 text-fg-muted">
-        {next && (
-          <Link href="/calendar?view=month" className="ds-focus block">
-            {next.kind === 'installment' ? 'قسط ' : ''}
-            {next.title} {next.daysLeft < 0 ? 'معوق است' : daysLeftLabel(next.daysLeft) + ' سررسید می‌شود'}.
-          </Link>
-        )}
-        {top && !month.missing && !hidden && (
-          <Link className="ds-focus block" href="/reports/weekly">
-            هزینه «{top.name}» نسبت به همین بازه در ماه قبل {Math.abs(top.pct!).toLocaleString('fa-IR')}٪{' '}
-            {top.delta > 0 ? 'بیشتر' : 'کمتر'} شده.
-          </Link>
-        )}
-      </div>
-      <div className="flex flex-wrap gap-x-5 text-caption font-semibold text-accent">
-        <Link className="ds-focus py-1" href="/liquidity">
-          محاسبه نقدینگی
-        </Link>
-        <Link className="ds-focus py-1" href="/reports/weekly">
-          رفتار هفتگی
-        </Link>
-        <Link className="ds-focus py-1" href="/reports/growth">
-          بازده واقعی
-        </Link>
-      </div>
+      {(next || change) && (
+        <div className="border-t border-line pt-1 text-caption leading-6 text-fg-muted">
+          {next && (
+            <Link href="/calendar?view=month" className="ds-focus flex min-h-10 items-center gap-2 rounded-control px-1 hover:bg-hover">
+              <CalendarDays className="size-4 shrink-0" aria-hidden />
+              <span className="min-w-0 break-words">
+                {next.kind === 'installment' && !next.title.startsWith('قسط') ? 'قسط ' : ''}
+                {next.title} {next.daysLeft < 0 ? 'معوق است' : daysLeftLabel(next.daysLeft) + ' سررسید می‌شود'}.
+              </span>
+            </Link>
+          )}
+          {change && (
+            <p className="flex gap-2 px-1 py-1">
+              <TrendingUp className={`mt-1 size-4 shrink-0 ${change.pct < 0 ? 'scale-y-[-1]' : ''}`} aria-hidden />
+              <span className="min-w-0 break-words">
+                هزینهٔ «{change.name}» نسبت به همین بازه در ماه قبل {Math.abs(change.pct).toLocaleString('fa-IR')}٪{' '}
+                {change.pct > 0 ? 'بیشتر' : 'کمتر'} شده.
+              </span>
+            </p>
+          )}
+        </div>
+      )}
     </section>
   );
 }

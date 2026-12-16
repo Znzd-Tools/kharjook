@@ -1,30 +1,20 @@
 import { test as failureTest } from '@playwright/test';
 import { resetDb, stubNetwork, dbRows, expect, open, setRows, test } from './fixtures';
 
-test('brief links to investment growth and the manual inflation rate survives a reload', async ({ page }) => {
+test('spendable summary opens liquidity directly without a row of report actions', async ({ page }) => {
   await open(page, '/');
   const brief = page.getByRole('region', { name: 'خلاصه امروز' });
-  await expect(brief).toContainText('تا حقوق بعدی');
-  if (process.env.KJ_PREVIEW) await page.screenshot({ path: '/tmp/kj-home.png', scale: 'css' });
-  await brief.getByText('بازده واقعی').click();
-  const inflation = page.getByRole('textbox', { name: 'تورم سالانه آمریکا' });
-  await inflation.fill('۴');
-  await page.getByRole('button', { name: 'ذخیره', exact: true }).click();
-  await expect
-    .poll(
-      async () =>
-        (await dbRows<{ liquidity_settings?: { inflation?: number } }>('user_preferences'))[0]?.liquidity_settings
-          ?.inflation
-    )
-    .toBe(4);
-  await open(page, '/reports/growth');
-  await expect(inflation).toHaveValue('4');
-  if (process.env.KJ_PREVIEW) await page.screenshot({ path: '/tmp/kj-growth.png', scale: 'css' });
-  await open(page, '/reports/weekly');
-  const next = page.getByRole('button', { name: 'هفته بعد' });
-  await expect(next).toBeDisabled();
-  await page.getByRole('button', { name: 'هفته قبل' }).click();
-  await expect(next).toBeEnabled();
+  const spendable = brief.getByRole('link', { name: /جزئیات نقدینگی/ });
+  await expect(spendable).toContainText('تا حقوق بعدی');
+  await expect(spendable).toContainText('روزی');
+  await expect(brief.locator('a[href^="/reports/"]')).toHaveCount(0);
+  await expect(brief.locator('a[href="/liquidity"]')).toHaveCount(1);
+  if (process.env.KJ_PREVIEW) await page.screenshot({ path: '/tmp/kj-brief.png', scale: 'css' });
+  await spendable.click();
+  await expect(page).toHaveURL(/\/liquidity/);
+  await expect(page.getByRole('region', { name: 'پول قابل خرج' })).toBeVisible();
+  await open(page, '/reports');
+  await expect(page.locator('a[href="/reports/growth"], a[href="/reports/weekly"]')).toHaveCount(0);
 });
 
 test('calendar can skip and restore a planned payment without touching the ledger', async ({ page }) => {
@@ -52,7 +42,7 @@ test('missing USD never selects a fictitious rate and the theme survives a reloa
   await page.getByRole('radio', { name: 'روشن' }).click();
   await open(page, '/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  if (process.env.KJ_PREVIEW) await page.screenshot({ path: '/tmp/kj-light.png', scale: 'css' });
+  if (process.env.KJ_PREVIEW) await page.screenshot({ path: '/tmp/kj-brief-light.png', scale: 'css' });
 });
 
 failureTest('a missing transaction page blocks partial balances until a retry', async ({ page }) => {
@@ -94,9 +84,9 @@ test('a savings pot retains its deadline and monthly contribution without a ledg
   expect(await dbRows('transactions')).toEqual(before);
 });
 
-test('privacy stays on when opening a report from home', async ({ page }) => {
+test('privacy stays on when opening liquidity from home', async ({ page }) => {
   await open(page, '/');
   await page.getByRole('button', { name: 'پنهان کردن مبالغ' }).click();
-  await page.getByRole('region', { name: 'خلاصه امروز' }).getByText('رفتار هفتگی').click();
-  await expect(page.getByLabel('مبلغ پنهان').first()).toBeVisible();
+  await page.getByRole('region', { name: 'خلاصه امروز' }).getByRole('link', { name: /جزئیات نقدینگی/ }).click();
+  await expect(page.getByRole('region', { name: 'پول قابل خرج' }).getByLabel('مبلغ پنهان').first()).toBeVisible();
 });
