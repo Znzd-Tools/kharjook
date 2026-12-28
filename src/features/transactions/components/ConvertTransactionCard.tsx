@@ -12,7 +12,9 @@ export function ConvertTransactionCard({
   assets,
   onEdit,
   onDelete,
+  children,
 }: {
+  children?: React.ReactNode;
   group: ConvertTransactionGroup;
   assets: Asset[];
   onEdit?: () => void;
@@ -68,6 +70,7 @@ export function ConvertTransactionCard({
           ) : undefined
         }
       />
+      {children}
     </List>
   );
 }

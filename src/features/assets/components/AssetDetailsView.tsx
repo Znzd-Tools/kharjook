@@ -10,7 +10,10 @@ import {
   Avatar,
   Banner,
   Button,
+  Chip,
+  ChipGroup,
   Delta,
+  Disclosure,
   EmptyState,
   IconButton,
   List,
@@ -27,7 +30,8 @@ import { AssetPlacesSection } from '@/features/asset-places/components/AssetPlac
 import { SellTargetsSection } from '@/features/sell-targets/components/SellTargetsSection';
 import { supabase } from '@/shared/lib/supabase/client';
 import { useData, useUI } from '@/features/portfolio/PortfolioProvider';
-import { calculateAssetStats } from '@/shared/utils/calculate-asset-stats';
+import { assetTradeHistory } from '../utils/trade-performance';
+import { TradeReturn } from './TradeReturn';
 import { toPersianDigits } from '@/shared/utils/format-display-number';
 import { assetDecimals, formatAssetAmount } from '@/shared/utils/format-asset-amount';
 import { formatJalaali, todayJalaali } from '@/shared/utils/jalali';
@@ -88,6 +92,14 @@ export function AssetDetailsView({ assetId }: AssetDetailsViewProps) {
 
   const asset = assets.find((a) => a.id === assetId);
 
+  const [returnFilter, setReturnFilter] = useState('all');
+  const [returnOrder, setReturnOrder] = useState('date');
+  const tradeView = txTypeFilter === 'BUY' || txTypeFilter === 'SELL';
+  const history = useMemo(
+    () => asset && assetTradeHistory(asset, transactions, currencyMode, usdRate, todayStr),
+    [asset, transactions, currencyMode, usdRate, todayStr]
+  );
+
   const assetTxsSorted = useMemo(() => {
     const touching = transactions.filter(
       (tx) =>
@@ -137,8 +149,26 @@ export function AssetDetailsView({ assetId }: AssetDetailsViewProps) {
       items.push({ kind: 'tx', date: tx.date_string, tx });
     }
     items.sort((a, b) => b.date.localeCompare(a.date));
-    return items;
+    const rows = items.map((item) => {
+      const tx = item.kind === 'tx' ? item.tx :
+        item.group.sell.source_asset_id === assetId ? item.group.sell : item.group.buy;
+      const trade = history?.performance.get(tx.id);
+      return { ...item, trade, percent: trade?.result[currencyMode]?.percent };
+    });
+    if (!tradeView) return rows;
+    const filtered = rows.filter(({ percent }) =>
+      returnFilter === 'all' || (percent != null && (returnFilter === 'gain' ? percent > 0 : percent < 0))
+    );
+    if (returnOrder !== 'date') {
+      filtered.sort((a, b) => {
+        if (a.percent == null) return b.percent == null ? 0 : 1;
+        if (b.percent == null) return -1;
+        return returnOrder === 'best' ? b.percent - a.percent : a.percent - b.percent;
+      });
+    }
+    return filtered;
   }, [
+    history, currencyMode, tradeView, returnFilter, returnOrder,
     convertGroups,
     visibleAssetTxs,
     convertTxIds,
@@ -205,7 +235,7 @@ export function AssetDetailsView({ assetId }: AssetDetailsViewProps) {
     return computeAssetPnl(asset, transactions, dailyPrices, usdRate, todayStr);
   }, [asset, transactions, dailyPrices, usdRate, todayStr]);
 
-  if (!asset) {
+  if (!asset || !history) {
     return (
       <div className="min-h-full bg-canvas">
         <TopBar onBack={goBack} title="دارایی" />
@@ -214,7 +244,7 @@ export function AssetDetailsView({ assetId }: AssetDetailsViewProps) {
     );
   }
 
-  const stats = calculateAssetStats(asset, transactions, currencyMode, usdRate);
+  const { stats } = history;
   const decimals = assetDecimals(asset);
 
   const displayValue =
@@ -286,7 +316,7 @@ export function AssetDetailsView({ assetId }: AssetDetailsViewProps) {
               {headerOpenPercent !== null && <Delta value={headerOpenPercent} pill />}
             </span>
           )}
-          {stats.totalAmount > 0 && stats.currentPriceSource === 'trade' && (
+          {stats.currentPriceSource === 'trade' && (
             <Text variant="caption" tone="warning">
               قیمت روز ثبت نشده؛ با قیمت آخرین معامله
               {stats.currentPriceDate ? ` (${toPersianDigits(stats.currentPriceDate)})` : ''} حساب شد.
@@ -366,7 +396,39 @@ export function AssetDetailsView({ assetId }: AssetDetailsViewProps) {
           {assetTxsSorted.length > 0 && (
             <div className="space-y-2">
               <TransactionHistorySearchBar value={txSearchQuery} onChange={setTxSearchQuery} />
-              <TransactionHistoryTypeFilter value={txTypeFilter} onChange={setTxTypeFilter} />
+              <TransactionHistoryTypeFilter value={txTypeFilter} onChange={(type) => {
+                setTxTypeFilter(type);
+                setReturnFilter('all');
+                setReturnOrder('date');
+              }} />
+              {tradeView && (
+                <div className="space-y-2 rounded-card bg-panel p-3">
+                  <Text variant="caption" tone="muted">
+                    فیلتر و مرتب‌سازی بر اساس درصد بازده {currencyMode === 'USD' ? 'دلاری' : 'تومانی'}
+                  </Text>
+                  <ChipGroup aria-label="نتیجه معامله" value={[returnFilter]} onValueChange={([v]) => v && setReturnFilter(v)}>
+                    <Chip value="all">همه</Chip>
+                    <Chip value="gain">سودده</Chip>
+                    <Chip value="loss">زیان‌ده</Chip>
+                  </ChipGroup>
+                  <ChipGroup aria-label="ترتیب بازده" value={[returnOrder]} onValueChange={([v]) => v && setReturnOrder(v)}>
+                    <Chip value="date">جدیدترین</Chip>
+                    <Chip value="best">{txTypeFilter === 'BUY' ? 'بهترین ورود' : 'بیشترین بازده'}</Chip>
+                    <Chip value="worst">{txTypeFilter === 'BUY' ? 'بدترین ورود' : 'کمترین بازده'}</Chip>
+                  </ChipGroup>
+                </div>
+              )}
+              {!!history.performance.size && (tradeView || txTypeFilter === 'ALL') && (
+                <Disclosure title="بازده معاملات چطور حساب می‌شود؟">
+                  <Text variant="caption" tone="muted">
+                    بازده خرید فرض می‌کند کل مقدار خرید را تا امروز نگه داشته‌اید، حتی اگر آن را فروخته باشید.
+                    سود فروش بر اساس میانگین موزون بهای تمام‌شده پیش از همان فروش است.
+                    ارقام فرضی در سود سبد جمع نمی‌شوند. اگر نرخ دلار معامله ثبت نشده باشد،
+                    از مبلغ دلاری ثبت‌شده، نرخ تخمینی تاریخی یا در نهایت نرخ فعلی استفاده می‌شود.
+                    بازده سالانه‌شده برای خریدهای حداقل ۳۰ روزه نمایش داده می‌شود.
+                  </Text>
+                </Disclosure>
+              )}
             </div>
           )}
           {assetTxsSorted.length === 0 ? (
@@ -377,7 +439,7 @@ export function AssetDetailsView({ assetId }: AssetDetailsViewProps) {
             <div className="rounded-card bg-panel">
               <EmptyState
                 compact
-                title={txSearchQuery.trim() ? 'تراکنشی با این جستجو پیدا نشد' : 'تراکنشی با این نوع نیست'}
+                title={tradeView && returnFilter !== 'all' ? 'معامله‌ای با این فیلتر پیدا نشد' : txSearchQuery.trim() ? 'تراکنشی با این جستجو پیدا نشد' : 'تراکنشی با این نوع نیست'}
               />
             </div>
           ) : (
@@ -391,7 +453,9 @@ export function AssetDetailsView({ assetId }: AssetDetailsViewProps) {
                       assets={assets}
                       onEdit={() => router.push(`/transactions/${item.group.sell.id}/edit`)}
                       onDelete={() => void deleteConvert(item.group)}
-                    />
+                    >
+                      <TradeReturn trade={item.trade} />
+                    </ConvertTransactionCard>
                   );
                 }
                 const tx = item.tx;
@@ -429,6 +493,7 @@ export function AssetDetailsView({ assetId }: AssetDetailsViewProps) {
                         </span>
                       }
                     />
+                    <TradeReturn trade={item.trade} />
                   </List>
                 );
               })}

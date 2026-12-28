@@ -30,11 +30,23 @@ function resolvePriceUsd(
   return usdRate > 0 ? priceToman / usdRate : 0;
 }
 
+/** Unit prices and cost basis immediately before a trade, in ledger order. */
+export interface TradeBasis {
+  tx: Transaction;
+  amount: number;
+  priceToman: number;
+  priceUsd: number;
+  held: number;
+  avgToman: number;
+  avgUsd: number;
+}
+
 export function calculateAssetStats(
   asset: Asset,
   transactions: Transaction[],
   currencyMode: CurrencyMode,
-  usdRate: number
+  usdRate: number,
+  onTrade?: (basis: TradeBasis) => void
 ): AssetStats {
   const isAcquireType = (tx: Transaction) =>
     (tx.type === 'BUY' || tx.type === 'INCOME') &&
@@ -119,6 +131,14 @@ export function calculateAssetStats(
     if (!(amount > 0)) return;
     const priceToman = Number(tx.price_toman);
     const priceUsd = resolvePriceUsd(tx, amount, priceToman, usdRate, usdAt);
+
+    if (onTrade && (tx.type === 'BUY' || tx.type === 'SELL')) {
+      onTrade({
+        tx, amount, priceToman, priceUsd, held: totalAmount,
+        avgToman: totalAmount > 0 ? totalCostToman / totalAmount : 0,
+        avgUsd: totalAmount > 0 ? totalCostUsd / totalAmount : 0,
+      });
+    }
 
     if (isAcquire) {
       historicalCostToman += amount * priceToman;
