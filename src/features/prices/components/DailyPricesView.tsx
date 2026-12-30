@@ -32,6 +32,7 @@ import {
   RATE_ORDER,
 } from '@/features/wallets/constants/currency-meta';
 import { evaluateAutoPriceHealth } from '@/features/prices/utils/auto-price-health';
+import { toUsdInput } from '@/features/prices/utils/usd-input';
 
 type LocalPrices = Record<string, { toman: string; usd: string }>;
 type LocalRates = Partial<Record<RateCurrency, string>>;
@@ -40,11 +41,6 @@ const USD_RATE_SOURCE_SLUG = 'abantether.usdt';
 const toTomanInput = (value: number): string => {
   if (!Number.isFinite(value) || value <= 0) return '';
   return String(Math.round(value));
-};
-
-const toUsdInput = (value: number): string => {
-  if (!Number.isFinite(value) || value <= 0) return '';
-  return value.toFixed(2);
 };
 
 const buildOtherRatesLocal = (
