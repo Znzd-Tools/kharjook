@@ -20,7 +20,7 @@ import { ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, CreditCard, Pencil, Plus, T
 import { useSafeBack } from '@/shared/hooks/use-safe-back';
 import { toPersianDigits } from '@/shared/utils/format-display-number';
 import { NativeAmount } from './NativeAmount';
-import { undoTransactionDelete } from '@/features/transactions/utils/transaction-undo';
+import { useTransactionActions } from '@/features/transactions/hooks/use-transaction-actions';
 import { supabase } from '@/shared/lib/supabase/client';
 import type { Asset, Person, Transaction, TransactionType, Wallet } from '@/shared/types/domain';
 import { useData, useUI } from '@/features/portfolio/PortfolioProvider';
@@ -71,6 +71,7 @@ export function WalletDetailsView({ walletId }: WalletDetailsViewProps) {
   const router = useRouter();
   const goBack = useSafeBack('/wallets');
   const confirm = useConfirm();
+  const txActions = useTransactionActions();
   const {
     wallets,
     persons,
@@ -176,31 +177,9 @@ export function WalletDetailsView({ walletId }: WalletDetailsViewProps) {
   };
 
   const deleteTx = async (id: string) => {
-    if (!(await confirm({ title: 'این تراکنش حذف شود؟', confirmLabel: 'حذف', tone: 'danger' }))) return;
-    const snapshot = transactions.find((tx) => tx.id === id);
-    if (!snapshot) return;
-    try {
-      const { error } = await supabase.from('transactions').delete().eq('id', id);
-      if (error) throw error;
-      setTransactions((prev) => prev.filter((tx) => tx.id !== id));
-      toast.success('تراکنش حذف شد.', {
-        timeout: 8000,
-        action: {
-          label: 'بازگردانی',
-          onClick: () => {
-            void undoTransactionDelete(snapshot, (restored) => {
-              setTransactions((prev) => [restored, ...prev]);
-            }).then((result) => {
-              if (!result.ok) toast.error(result.error);
-              else toast.show('تراکنش بازگردانده شد.');
-            });
-          },
-        },
-      });
-    } catch (err) {
-      console.error(err);
-      toast.error('خطا در حذف رکورد.');
-    }
+    const tx = transactions.find((t) => t.id === id);
+    if (!tx || !(await confirm({ title: 'این تراکنش حذف شود؟', confirmLabel: 'حذف', tone: 'danger' }))) return;
+    await txActions.remove([tx]);
   };
 
   const deleteConvert = async (group: ConvertTransactionGroup) => {

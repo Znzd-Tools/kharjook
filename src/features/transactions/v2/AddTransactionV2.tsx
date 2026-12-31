@@ -39,7 +39,7 @@ import {
 } from '@/design-system';
 import { Download, LayoutGrid, Trash2, X } from '@/design-system/icons';
 import { supabase } from '@/shared/lib/supabase/client';
-import type { Transaction, TransactionType } from '@/shared/types/domain';
+import type { Category, Transaction, TransactionType } from '@/shared/types/domain';
 import { addDays, formatJalaali, formatJalaaliHuman, parseJalaali, todayJalaali } from '@/shared/utils/jalali';
 import { CategorySheetPicker } from '@/shared/components/CategorySheetPicker';
 import { endpointCurrency } from '@/shared/utils/person-currency';
@@ -79,9 +79,11 @@ import {
   typeOrder,
   type EndpointRef,
 } from '@/features/transactions/utils/usage-stats';
+import { FEE_CATEGORY_NAME, feeForm, feeSuggestions, feeWalletOf, findFeeCategory } from '@/features/transactions/utils/transaction-fee';
 import { parseEntry } from '@/features/transactions/utils/parse-entry';
 import { enqueue, isNetworkError } from '@/shared/lib/outbox';
 import { categoryIcon } from './category-icon';
+import { FeeField, NO_FEE, feeAmountOf, type FeeChoice } from './FeeField';
 import { NewCategorySheet } from './NewCategorySheet';
 
 export interface AddTransactionV2Props {
@@ -124,7 +126,7 @@ function TransactionDraft(props: AddTransactionV2Props) {
     props;
   const goBack = useSafeBack('/transactions');
   const { user } = useAuth();
-  const { assets, wallets, persons, categories, transactions, currencyRates, setTransactions } = useData();
+  const { assets, wallets, persons, categories, transactions, currencyRates, setTransactions, setCategories } = useData();
   const { usdRate } = useUI();
   const persistTradeSnapshots = useTradeSnapshots();
   const txActions = useTransactionActions();
@@ -167,6 +169,7 @@ function TransactionDraft(props: AddTransactionV2Props) {
   const [picker, setPicker] = useState<null | 'source' | 'target'>(null);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [newCategoryOpen, setNewCategoryOpen] = useState(false);
+  const [fee, setFee] = useState<FeeChoice>(NO_FEE);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const endpointTouched = useRef(Boolean(walletId || personId || assetId || txToEdit));
@@ -274,6 +277,7 @@ function TransactionDraft(props: AddTransactionV2Props) {
   function switchMode(mode: UiTransactionMode) {
     if (isEdit || mode === uiMode) return;
     setUiMode(mode);
+    setFee(NO_FEE);
     setFormError(null);
     setBuyBy('quantity');
     setTotalInput('');
@@ -308,6 +312,7 @@ function TransactionDraft(props: AddTransactionV2Props) {
     endpointTouched.current = true; // keep the same wallet for the next entry
     setForm((prev) => ({ ...prev, sourceAmount: '', targetAmount: '', note: '' }));
     setTotalInput('');
+    setFee(NO_FEE);
   };
 
   const showUndo = (ids: string[], label: string) => {
@@ -324,6 +329,27 @@ function TransactionDraft(props: AddTransactionV2Props) {
         },
       },
     });
+  };
+
+  // A Toman bank account pays or receives: the bank can take a fee. The fee
+  // of a fee makes no sense.
+  const feeCategory = findFeeCategory(categories);
+  const feeWallet =
+    isEdit || uiMode === CONVERT_UI_MODE || (feeCategory && form.categoryId === feeCategory.id) ? null : feeWalletOf(form, wallets);
+
+  /** The «کارمزد» category; made the first time a fee is saved. */
+  const ensureFeeCategory = async (): Promise<Category> => {
+    if (feeCategory) return feeCategory;
+    const order = categories.filter((c) => c.kind === 'expense').reduce((m, c) => Math.max(m, c.order_index ?? 0), -1) + 1;
+    const { data, error } = await supabase
+      .from('categories')
+      .insert([{ user_id: user.id, name: FEE_CATEGORY_NAME, color: '#f472b6', kind: 'expense', parent_id: null, order_index: order }])
+      .select()
+      .single();
+    if (error) throw error;
+    const saved = data as Category;
+    setCategories((prev) => [...prev, saved]);
+    return saved;
   };
 
   const submitConvert = async () => {
@@ -369,7 +395,15 @@ function TransactionDraft(props: AddTransactionV2Props) {
   const submit = async (andNext: boolean) => {
     setFormError(null);
     if (uiMode === CONVERT_UI_MODE) return submitConvert();
-    const err = validateForm(form, wallets) ?? validateSourceFunds(form, wallets, balanceTransactions, persons);
+    const feeAmount = feeWallet ? feeAmountOf(fee) : 0;
+    const feeFromSource = feeAmount && form.sourceId === feeWallet?.id;
+    const err =
+      validateForm(form, wallets) ??
+      validateSourceFunds(form, wallets, balanceTransactions, persons) ??
+      (feeAmount === null ? 'مبلغ کارمزد را وارد کن.' : null) ??
+      (feeFromSource && validateSourceFunds({ ...form, sourceAmount: String(Number(form.sourceAmount) + feeAmount) }, wallets, balanceTransactions, persons)
+        ? 'موجودی برای مبلغ و کارمزد با هم کافی نیست.'
+        : null);
     if (err) {
       setFormError(err);
       toast.error(err);
@@ -377,7 +411,7 @@ function TransactionDraft(props: AddTransactionV2Props) {
     }
     setSubmitting(true);
     // Client-made id: a retry from the offline queue can never duplicate the row.
-    let queued: Record<string, unknown> | null = null;
+    let queued: Record<string, unknown>[] = [];
     try {
       const payload = buildPayload(form, user.id, wallets, currencyRates, usdRate, persons);
       if (isEdit && txToEdit) {
@@ -390,11 +424,20 @@ function TransactionDraft(props: AddTransactionV2Props) {
         goBack();
         return;
       }
-      queued = { ...payload, id: crypto.randomUUID() };
-      const { data, error } = await supabase.from('transactions').insert([queued]).select();
+      const id = crypto.randomUUID();
+      const main = { ...payload, id, operation_id: null };
+      if (feeWallet && feeAmount) {
+        const category = await ensureFeeCategory();
+        const feePayload = buildPayload(feeForm(form, feeWallet, feeAmount, category.id), user.id, wallets, currencyRates, usdRate, persons);
+        // One request: both rows are saved, or none.
+        queued = [{ ...feePayload, id: crypto.randomUUID(), operation_id: id }, main];
+      } else {
+        queued = [main];
+      }
+      const { data, error } = await supabase.from('transactions').insert(queued).select();
       if (error && isNetworkError(error)) {
         // Offline: keep it on the device; OutboxSync sends it later (S29).
-        await enqueue(queued);
+        for (const row of queued) await enqueue(row);
         toast.warning('اینترنت نیست؛ تراکنش در صف ماند و بعداً خودکار ثبت می‌شود');
         if (andNext) resetForNext();
         else goBack();
@@ -404,12 +447,12 @@ function TransactionDraft(props: AddTransactionV2Props) {
       const inserted = (data ?? []) as Transaction[];
       setTransactions((prev) => [...inserted.slice().reverse(), ...prev]);
       await persistTradeSnapshots(inserted);
-      showUndo(inserted.map((t) => t.id), 'تراکنش ثبت شد');
+      showUndo(inserted.map((t) => t.id), inserted.length > 1 ? 'تراکنش و کارمزدش ثبت شد' : 'تراکنش ثبت شد');
       if (andNext) resetForNext();
       else goBack();
     } catch (e) {
-      if (queued && isNetworkError(e)) {
-        await enqueue(queued);
+      if (queued.length > 0 && isNetworkError(e)) {
+        for (const row of queued) await enqueue(row);
         toast.warning('اینترنت نیست؛ تراکنش در صف ماند و بعداً خودکار ثبت می‌شود');
         goBack();
         return;
@@ -779,6 +822,15 @@ function TransactionDraft(props: AddTransactionV2Props) {
                   : `به ${(form.targetKind && form.targetId && nameOf({ kind: form.targetKind, id: form.targetId })) || 'مقصد'} می‌رسد: ${formatMoney(Number(form.targetAmount), { currency: tgtCurrency === 'USD' ? 'USD' : 'TOMAN' }).text}`}
               </Text>
             ) : null}
+
+            {feeWallet && (
+              <FeeField
+                value={fee}
+                onChange={setFee}
+                walletName={feeWallet.name}
+                suggestions={feeSuggestions(transactions, wallets, feeCategory?.id, formatJalaali(addDays(todayJalaali(), -45)))}
+              />
+            )}
 
             <div className="rounded-card bg-panel px-3">
               <Disclosure title="جزئیات" summary={summary} defaultOpen={isEdit || !usdRate}>

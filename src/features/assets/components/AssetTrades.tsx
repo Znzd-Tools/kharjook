@@ -19,6 +19,7 @@ import {
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Pencil, Trash2 } from '@/design-system/icons';
 import { PositionHistory } from '@/features/pnl/components/PositionHistory';
 import { positionHistory } from '@/features/pnl/utils/position-history';
+import { useTransactionActions } from '@/features/transactions/hooks/use-transaction-actions';
 import { supabase } from '@/shared/lib/supabase/client';
 import type { Asset } from '@/shared/types/domain';
 import { useData, useUI } from '@/features/portfolio/PortfolioProvider';
@@ -59,6 +60,7 @@ const TYPE_LABELS: Record<string, string> = {
 export function AssetTrades({ asset }: { asset: Asset }) {
   const router = useRouter();
   const confirm = useConfirm();
+  const txActions = useTransactionActions();
   const assetId = asset.id;
   const { assets, categories, transactions, setTransactions, wallets } = useData();
   const { currencyMode, usdRate } = useUI();
@@ -154,14 +156,9 @@ export function AssetTrades({ asset }: { asset: Asset }) {
   ]);
 
   const deleteTx = async (id: string) => {
-    if (!(await confirm({ title: 'این تراکنش حذف شود؟', confirmLabel: 'حذف', tone: 'danger' }))) return;
-    try {
-      const { error } = await supabase.from('transactions').delete().eq('id', id);
-      if (error) throw error;
-      setTransactions((prev) => prev.filter((tx) => tx.id !== id));
-    } catch {
-      toast.error('خطا در حذف رکورد.');
-    }
+    const tx = transactions.find((t) => t.id === id);
+    if (!tx || !(await confirm({ title: 'این تراکنش حذف شود؟', confirmLabel: 'حذف', tone: 'danger' }))) return;
+    await txActions.remove([tx]);
   };
 
   const deleteConvert = async (group: ConvertTransactionGroup) => {

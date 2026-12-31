@@ -27,12 +27,15 @@ The form shows only the fields the type needs, and submit sends that intent.
 7. Given the endpoint is not chosen yet, when the form renders, then price fields stay hidden.
 8. Given درآمد, when I pick a category, then the picker is income only. هزینه uses expense only, including nested categories.
 9. Given a 400, when save fails, then the form stays open with the error.
+10. Given a new transaction on a Toman wallet, when I pick a کارمزد chip (ندارد, my usual fees, ۲٬۱۵۰, ۶٬۰۰۰, or مبلغ دیگر), then one save stores the transaction and a second هزینه row in the «کارمزد» category, on the same wallet and date.
+11. Given a transaction saved with a fee, when I undo or delete it, then its fee goes too.
 
 ## Rules
 
 - The client may preview the wallet amount. The saved snapshot is whatever the server returns.
 - USD rate shows for a USD wallet on buy and sell.
 - Date is a Jalali field. Note is optional.
+- The fee row keeps the transaction id in `operation_id`. Edit does not show the fee field; the fee row is edited on its own.
 
 ## Data
 

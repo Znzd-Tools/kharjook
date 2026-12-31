@@ -4,8 +4,8 @@ import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Avatar, Button, EmptyState, IconButton, List, ListRow, Section, Text, TopBar } from '@/design-system';
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Pencil, Trash2 } from '@/design-system/icons';
+import { useTransactionActions } from '@/features/transactions/hooks/use-transaction-actions';
 import { useSafeBack } from '@/shared/hooks/use-safe-back';
-import { supabase } from '@/shared/lib/supabase/client';
 import { useData } from '@/features/portfolio/PortfolioProvider';
 import { useToast } from '@/shared/components/Toast';
 import { useConfirm } from '@/shared/components/ConfirmDialog';
@@ -36,7 +36,8 @@ export function PersonDetailView({ personId }: PersonDetailViewProps) {
   const goBack = useSafeBack('/deadlines/persons');
   const toast = useToast();
   const { confirm } = useConfirm();
-  const { persons, wallets, assets, categories, transactions, setTransactions } = useData();
+  const txActions = useTransactionActions();
+  const { persons, wallets, assets, categories, transactions } = useData();
 
   const person = persons.find((p) => p.id === personId);
   const currency = personCurrency(person);
@@ -89,15 +90,8 @@ export function PersonDetailView({ personId }: PersonDetailViewProps) {
 
   const deleteTx = async (id: string) => {
     if (!(await confirm({ message: 'این تراکنش حذف شود؟', variant: 'danger', confirmLabel: 'حذف' }))) return;
-    try {
-      const { error } = await supabase.from('transactions').delete().eq('id', id);
-      if (error) throw error;
-      setTransactions((prev) => prev.filter((tx) => tx.id !== id));
-      toast.success('تراکنش حذف شد.');
-    } catch (error) {
-      console.error(error);
-      toast.error('خطا در حذف تراکنش.');
-    }
+    const tx = transactions.find((t) => t.id === id);
+    if (tx) await txActions.remove([tx]);
   };
 
   return (

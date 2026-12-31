@@ -5,6 +5,7 @@
  *  - is logged in mcp_audit (also when it fails).
  * Deletes need `confirm: true`.
  */
+import { withFees } from '@/features/transactions/utils/transaction-fee';
 import { createSupabaseAdminClient } from '@/shared/lib/supabase/admin';
 import type { Goal, GoalScope, GoalTargetKind, Transaction, TransactionType } from '@/shared/types/domain';
 import { formatJalaali, parseJalaali, todayJalaali } from '@/shared/utils/jalali';
@@ -120,9 +121,10 @@ export async function deleteTransaction(book: Book, id: string, confirm: boolean
   if (!confirm) return { ok: false, error: 'set confirm: true to delete' };
   const tx = book.transactions.find((t) => t.id === id);
   if (!tx) return { ok: false, error: 'transaction not found' };
-  const { error } = await createSupabaseAdminClient().from('transactions').delete().eq('id', id).eq('user_id', book.userId);
+  const rows = withFees([tx], book.transactions);
+  const { error } = await createSupabaseAdminClient().from('transactions').delete().in('id', rows.map((r) => r.id)).eq('user_id', book.userId);
   if (error) return { ok: false, error: error.message };
-  return { ok: true, summary: `deleted ${tx.type} ${id} (${tx.date_string}, note: ${tx.note ?? '-'})` };
+  return { ok: true, summary: `deleted ${tx.type} ${id} (${tx.date_string}, note: ${tx.note ?? '-'})${rows.length > 1 ? ' and its bank fee' : ''}` };
 }
 
 export async function setGoal(

@@ -6,6 +6,7 @@ import { supabase } from '@/shared/lib/supabase/client';
 import type { Transaction } from '@/shared/types/domain';
 import { useAuth, useData, useUI } from '@/features/portfolio/PortfolioProvider';
 import { buildInitialForm, buildPayload, todayCanonicalJalali } from '@/features/transactions/utils/transaction-form-logic';
+import { withFees } from '@/features/transactions/utils/transaction-fee';
 import { undoTransactionDelete, undoTransactionInsert } from '@/features/transactions/utils/transaction-undo';
 
 /**
@@ -14,12 +15,20 @@ import { undoTransactionDelete, undoTransactionInsert } from '@/features/transac
  */
 export function useTransactionActions() {
   const { user } = useAuth();
-  const { setTransactions, wallets, currencyRates, persons } = useData();
+  const { transactions, setTransactions, wallets, currencyRates, persons } = useData();
   const { usdRate } = useUI();
 
   const remove = useCallback(
-    async (rows: Transaction[], label = rows.length > 1 ? `${rows.length.toLocaleString('fa-IR')} تراکنش حذف شد` : 'تراکنش حذف شد') => {
-      if (rows.length === 0) return false;
+    async (picked: Transaction[]) => {
+      if (picked.length === 0) return false;
+      // The bank fee belongs to its transaction: both go, and undo returns both.
+      const rows = withFees(picked, transactions);
+      const label =
+        picked.length > 1
+          ? `${picked.length.toLocaleString('fa-IR')} تراکنش حذف شد`
+          : rows.length > 1
+            ? 'تراکنش و کارمزدش حذف شد'
+            : 'تراکنش حذف شد';
       const ids = rows.map((r) => r.id);
       const { error } = await supabase.from('transactions').delete().in('id', ids);
       if (error) {
@@ -43,7 +52,7 @@ export function useTransactionActions() {
       });
       return true;
     },
-    [setTransactions]
+    [transactions, setTransactions]
   );
 
   /**
