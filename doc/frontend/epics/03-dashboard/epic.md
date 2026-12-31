@@ -8,11 +8,13 @@ Home answers two questions: what is my portfolio worth, and which payment is nea
 
 - Portfolio value (Toman, USD), debt line, one price or rate warning
 - The three nearest payments with one-tap pay and undo
+- Shortcuts the user picks (up to 8, synced)
+- The three goals farthest from target
 - The last three transactions
 
 ## Out of scope
 
-- Reports, caps, goals and shortcuts (each has its own page)
+- Reports and caps (each has its own page)
 
 ## Stories
 

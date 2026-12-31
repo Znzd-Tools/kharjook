@@ -17,20 +17,17 @@ import {
   Section,
   SegmentedControl,
   Sheet,
-  Text,
   TopBar,
 } from '@/design-system';
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Coins, Landmark, MoreHorizontal, Pencil, Plus, Target, TrendingUp } from '@/design-system/icons';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, Coins, MoreHorizontal, Pencil, Plus, Target, TrendingUp } from '@/design-system/icons';
 import { AssetPlacesSection } from '@/features/asset-places/components/AssetPlacesSection';
 import { usePortfolioValue } from '@/features/dashboard/hooks/use-portfolio-value';
 import { dayLabel } from '@/features/dashboard/utils/hero-trend';
-import { GoalProgressDisplay } from '@/features/goals/components/GoalProgressDisplay';
-import { buildGoalActionSuggestion } from '@/features/goals/utils/goal-action-suggestion';
-import { buildAssetSnapshots, calculateAssetGoalProgress, totalSnapshotValueToman } from '@/features/goals/utils/goal-progress';
-import { goalValueKindFromGoal } from '@/features/goals/utils/goal-progress-display';
-import { PnlPair } from '@/features/pnl/components/PnlPair';
+import { GoalRows } from '@/features/goals/components/GoalRows';
+import { useGoalRows } from '@/features/goals/hooks/use-goal-rows';
+import { AssetPnlTable } from '@/features/pnl/components/AssetPnlTable';
 import { useData, useUI } from '@/features/portfolio/PortfolioProvider';
-import { computeAssetPnl, pnlPercent } from '@/features/reports/utils/asset-pnl';
+import { computeAssetPnl } from '@/features/reports/utils/asset-pnl';
 import { CONVERT_UI_MODE } from '@/features/transactions/utils/convert-transaction';
 import { useSafeBack } from '@/shared/hooks/use-safe-back';
 import type { Asset, Transaction } from '@/shared/types/domain';
@@ -45,7 +42,7 @@ export interface AssetDetailsViewProps {
   assetId: string;
 }
 
-/** One asset: what it is worth, what it earned, the last trades. The rest is in ⋯. */
+/** One asset: value, profit in every range, goal, where it is kept, the last trades. */
 export function AssetDetailsView({ assetId }: AssetDetailsViewProps) {
   const router = useRouter();
   const goBack = useSafeBack('/assets');
@@ -53,7 +50,8 @@ export function AssetDetailsView({ assetId }: AssetDetailsViewProps) {
   const { usdRate } = useUI();
   const { totalToman } = usePortfolioValue();
   const [showTrades, setShowTrades] = useState(false);
-  const [sheet, setSheet] = useState<'places' | 'goal' | 'trend' | null>(null);
+  const [showTrend, setShowTrend] = useState(false);
+  const goalRows = useGoalRows(assetId);
   const todayStr = useMemo(() => formatJalaali(todayJalaali()), []);
 
   const asset = assets.find((a) => a.id === assetId);
@@ -89,8 +87,6 @@ export function AssetDetailsView({ assetId }: AssetDetailsViewProps) {
   const { stats, pnl, trades } = data;
   const decimals = assetDecimals(asset);
   const holding = pnl.holdings > 0;
-  // Sold out: the result of all trades is the only profit left to show.
-  const profit = !pnl.included ? null : holding ? (pnl.active.available ? pnl.active : null) : pnl.allTime;
   const share = asset.include_in_balance !== false && totalToman > 0 ? (stats.currentValueToman / totalToman) * 100 : null;
   const excluded = [asset.include_in_balance === false ? 'ارزش سبد' : null, asset.include_in_profit_loss === false ? 'سود و زیان' : null].filter(Boolean);
 
@@ -103,9 +99,8 @@ export function AssetDetailsView({ assetId }: AssetDetailsViewProps) {
           <Menu
             trigger={<IconButton aria-label="گزینه‌های بیشتر" icon={<MoreHorizontal />} />}
             items={[
-              { key: 'trend', label: 'روند قیمت', icon: <TrendingUp />, onSelect: () => setSheet('trend') },
-              { key: 'goal', label: 'هدف', icon: <Target />, onSelect: () => setSheet('goal') },
-              { key: 'places', label: 'محل نگهداری', icon: <Landmark />, onSelect: () => setSheet('places') },
+              { key: 'trend', label: 'روند قیمت', icon: <TrendingUp />, onSelect: () => setShowTrend(true) },
+              { key: 'goal', label: 'هدف', icon: <Target />, onSelect: () => router.push('/manage/goals') },
               { key: 'edit', label: 'ویرایش دارایی', icon: <Pencil />, onSelect: () => router.push('/manage/assets') },
             ]}
           />
@@ -126,15 +121,7 @@ export function AssetDetailsView({ assetId }: AssetDetailsViewProps) {
           </div>
         </section>
 
-        {profit && (
-          <section aria-label="سود و زیان" className="space-y-2">
-            {!holding && <p className="px-1 text-caption text-fg-subtle">نتیجهٔ همهٔ معامله‌ها</p>}
-            <PnlPair
-              value={profit.value}
-              percent={holding ? { toman: pnlPercent(pnl.active.value, pnl.active.cost, 'TOMAN'), usd: pnlPercent(pnl.active.value, pnl.active.cost, 'USD') } : undefined}
-            />
-          </section>
-        )}
+        {pnl.included && <AssetPnlTable pnl={pnl} firstDate={trades.at(-1)?.date_string ?? null} today={todayStr} />}
 
         {stats.currentPriceSource === 'trade' && (
           <Banner
@@ -160,6 +147,14 @@ export function AssetDetailsView({ assetId }: AssetDetailsViewProps) {
           </List>
         )}
 
+        {goalRows.length > 0 && (
+          <Section title="هدف">
+            <GoalRows rows={goalRows} showAction />
+          </Section>
+        )}
+
+        <AssetPlacesSection asset={asset} />
+
         <Section
           title="معامله‌ها"
           action={
@@ -184,10 +179,8 @@ export function AssetDetailsView({ assetId }: AssetDetailsViewProps) {
         </Section>
       </div>
 
-      <Sheet open={sheet !== null} onOpenChange={(o) => !o && setSheet(null)} title={asset.name} hideTitle={sheet === 'places'}>
-        {sheet === 'places' && <AssetPlacesSection asset={asset} />}
-        {sheet === 'goal' && <GoalPanel asset={asset} />}
-        {sheet === 'trend' && <TrendPanel asset={asset} />}
+      <Sheet open={showTrend} onOpenChange={setShowTrend} title={`روند قیمت ${asset.name}`}>
+        <TrendPanel asset={asset} />
       </Sheet>
 
       <div className="fixed inset-x-0 bottom-0 z-30 mx-auto flex max-w-(--ds-max-width) gap-2 bg-canvas/90 px-(--ds-gutter) pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] backdrop-blur-md">
@@ -233,56 +226,6 @@ function TradeRow({ tx, asset, decimals }: { tx: Transaction; asset: Asset; deci
       subtitle={`${dayLabel(tx.date_string)} · ${formatAssetAmount(qty, decimals)} ${asset.unit}`}
       trailing={toman > 0 ? <Amount value={toman} size="sm" short /> : undefined}
     />
-  );
-}
-
-function GoalPanel({ asset }: { asset: Asset }) {
-  const router = useRouter();
-  const { assets, transactions, goals } = useData();
-  const { currencyMode, usdRate } = useUI();
-  const snapshots = useMemo(() => buildAssetSnapshots(assets, transactions, currencyMode, usdRate), [assets, transactions, currencyMode, usdRate]);
-  const totalToman = totalSnapshotValueToman(snapshots);
-  const mine = snapshots.find((s) => s.asset.id === asset.id);
-  const list = goals.filter((g) => g.scope === 'asset' && g.asset_id === asset.id);
-
-  return (
-    <div className="space-y-4">
-      {list.length === 0 && <EmptyState compact icon={<Target />} title="هدفی نداری" />}
-      {list.map((goal) => {
-        const kind = goalValueKindFromGoal(goal.target_kind);
-        const progress = calculateAssetGoalProgress(goal, snapshots, totalToman);
-        const suggestion =
-          progress &&
-          buildGoalActionSuggestion({
-            name: asset.name,
-            kind,
-            current: progress.current,
-            target: progress.target,
-            unit: asset.unit,
-            decimalPlaces: asset.decimal_places,
-            currentValueToman: mine?.valueToman ?? 0,
-            portfolioValueToman: totalToman,
-            priceToman: asset.price_toman,
-            currencyMode,
-            usdRate,
-            maxQuantity: mine?.quantity ?? 0,
-            allowSell: true,
-          });
-        return (
-          <div key={goal.id} className="space-y-2">
-            <GoalProgressDisplay label={goal.target_kind === 'quantity' ? 'هدف مقدار' : 'هدف درصد سبد'} kind={kind} unit={asset.unit} progress={progress} />
-            {suggestion && (
-              <Text variant="caption" tone="muted" render={<p />}>
-                {suggestion.message}
-              </Text>
-            )}
-          </div>
-        );
-      })}
-      <Button variant="secondary" fullWidth onClick={() => router.push('/manage/goals')}>
-        {list.length ? 'ویرایش هدف‌ها' : 'ساخت هدف'}
-      </Button>
-    </div>
   );
 }
 

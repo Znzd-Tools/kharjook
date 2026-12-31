@@ -25,6 +25,7 @@ Each asset row shows the server holding and value in the display currency.
 
 ## Rules
 
+- The profit percent on a row always names its range: سود فعال, سود امسال or سود از ابتدا.
 - Include-in-balance false assets still appear on this list.
 
 ## Data

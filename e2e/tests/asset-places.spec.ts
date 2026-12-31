@@ -19,8 +19,6 @@ test('assets tab shows the unplaced part; assigning it puts it in the place (no 
 
 test('asset page lists places and the unplaced part; places page shows what is in each place', async ({ page }) => {
   await open(page, '/assets/usd');
-  await page.getByRole('button', { name: 'گزینه‌های بیشتر' }).click();
-  await page.getByRole('menuitem', { name: 'محل نگهداری' }).click();
   const section = page.getByRole('region', { name: 'محل نگهداری' }).or(page.locator('section', { hasText: 'محل نگهداری' })).first();
   await expect(section).toContainText('نوبیتکس');
   await expect(section).toContainText('بدون محل');

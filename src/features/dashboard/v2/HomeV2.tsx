@@ -2,14 +2,17 @@
 
 /**
  * Home answers two questions: what is my portfolio worth, and which payment
- * is near. Then the last three transactions. Nothing else belongs here.
+ * is near. Then the user's shortcuts, the goals and the last transactions.
  */
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { Amount, AreaChart, Button, Card, IconButton, List, ListRow, Section, setPrivacy, toast, usePrivacy } from '@/design-system';
+import { Amount, AreaChart, Button, Card, IconButton, List, ListRow, Section, Skeleton, setPrivacy, toast, usePrivacy } from '@/design-system';
 import { AlertTriangle, ChevronLeft, Eye, EyeOff, RefreshCw } from '@/design-system/icons';
 import { usePayments } from '@/features/deadlines/hooks/use-payments';
 import { PaymentRows } from '@/features/deadlines/v2/PaymentRows';
+import { useAssetPlaces } from '@/features/asset-places/hooks/use-asset-places';
+import { GoalRows } from '@/features/goals/components/GoalRows';
+import { useGoalRows } from '@/features/goals/hooks/use-goal-rows';
 import { useMoneyPlanData } from '@/features/money-plan/hooks/use-money-plan-data';
 import { summarizeDebts } from '@/features/money-plan/utils/debts';
 import { useSnapshots } from '@/features/portfolio-history/components/NetWorthTrend';
@@ -23,6 +26,8 @@ import { sortTransactionsNewestFirst } from '@/shared/utils/sort-transactions';
 import { usePortfolioValue } from '../hooks/use-portfolio-value';
 import { dayLabel, heroTrend } from '../utils/hero-trend';
 import { stalePriceAssets } from '../utils/insights';
+import { ShortcutsBlock } from './ShortcutsBlock';
+import { useShortcuts } from './use-shortcuts';
 
 export function HomeV2() {
   const { isDataSettled, dataFetchError, wallets, assets, transactions } = useData();
@@ -56,8 +61,29 @@ export function HomeV2() {
           <PaymentRows entries={near} payments={payments} showDue />
         </Section>
       )}
+      <Shortcuts overdue={payments.items.filter((i) => i.daysLeft < 0).length} />
+      <Goals />
       <LastTransactions />
     </div>
+  );
+}
+
+function Shortcuts({ overdue }: { overdue: number }) {
+  const { keys, save } = useShortcuts();
+  const { placements } = useAssetPlaces();
+  if (!keys) return <Skeleton className="h-48 rounded-card" />;
+  const unplaced = [...placements.values()].filter((p) => p.unplaced > 0 || p.over > 0).length;
+  return <ShortcutsBlock keys={keys} onChange={(next) => void save(next)} badges={{ places: unplaced, deadlines: overdue }} />;
+}
+
+/** The three goals farthest from their target. */
+function Goals() {
+  const rows = useGoalRows();
+  if (rows.length === 0) return null;
+  return (
+    <Section title="هدف‌ها" action={<AllLink href="/manage/goals" label="همه هدف‌ها" />}>
+      <GoalRows rows={rows.slice(0, 3)} />
+    </Section>
   );
 }
 

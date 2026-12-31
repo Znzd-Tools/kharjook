@@ -18,7 +18,7 @@ Detail shows full stats even when the asset is excluded from the dashboard total
 
 ## Acceptance criteria
 
-1. Given an asset, when I open it, then I see value, quantity, profit in Toman and USD with percent, average buy price, price now, share of the portfolio, and the last three trades. «همه» opens every trade; goal, places and price trend are in ⋯.
+1. Given an asset, when I open it, then I see value, quantity, profit in every range at once (فعال, امسال, از ابتدا), each with its start date, in Toman and USD with percent, average buy price, price now, share of the portfolio, the goals of this asset (own and set), where it is kept, and the last three trades. «همه» opens every trade; price trend is in ⋯.
 2. Given include-in-balance or include-in-profit-loss is off, when I am on detail, then the full stats still show.
 3. Given a normal transaction, when I confirm delete, then that row is removed and the stats refresh.
 4. Given a conversion, when I confirm delete, then the confirm names both the sell and the buy, and both legs go away.

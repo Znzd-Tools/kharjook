@@ -2,13 +2,14 @@ import { dbRows, expect, open, setRows, test } from './fixtures';
 
 const main = (page: import('@playwright/test').Page) => page.getByRole('main');
 
-test('home answers: portfolio value, near payments, last transactions; nothing else', async ({ page }) => {
+test('home answers: portfolio value, near payments, last transactions, goals', async ({ page }) => {
   await open(page, '/');
   await expect(page.getByRole('region', { name: 'ارزش سبد' })).toBeVisible();
   const payments = page.getByRole('region', { name: 'پرداخت نزدیک' });
   await expect(payments.getByRole('listitem')).toHaveCount(3);
   const last = page.getByRole('region', { name: 'آخرین تراکنش‌ها' });
   await expect(last.getByRole('listitem')).toHaveCount(3);
+  await expect(page.getByRole('region', { name: 'هدف‌ها' }).getByRole('listitem')).toHaveCount(2);
   await payments.getByRole('link', { name: 'همه پرداخت‌ها' }).click();
   await expect(page).toHaveURL(/\/deadlines$/);
 });

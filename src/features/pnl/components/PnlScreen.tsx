@@ -41,7 +41,7 @@ export function PnlScreen() {
       <SegmentedControl aria-label="بازه سود و زیان" value={view} onValueChange={setView} options={VIEWS.map((v) => ({ value: v, label: VIEW_LABEL[v] }))} />
 
       <section aria-label="سود و زیان" className="space-y-2">
-        <PnlPair value={total.value} percent={view === 'active' ? { toman: percentOf(total, 'toman'), usd: percentOf(total, 'usd') } : undefined} />
+        <PnlPair value={total.value} percent={{ toman: percentOf(total, 'toman'), usd: percentOf(total, 'usd') }} />
         {incomplete > 0 && (
           <Banner
             tone="warning"

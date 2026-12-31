@@ -15,6 +15,7 @@ import {
   List,
   ListRow,
   Section,
+  SegmentedControl,
   Skeleton,
 } from '@/design-system';
 import { Coins } from '@/design-system/icons';
@@ -23,6 +24,7 @@ import { useData, useUI } from '@/features/portfolio/PortfolioProvider';
 import { calculateAssetStats } from '@/shared/utils/calculate-asset-stats';
 import { assetDecimals, formatAssetAmount } from '@/shared/utils/format-asset-amount';
 import { formatJalaali, todayJalaali } from '@/shared/utils/jalali';
+import type { PnlView } from '@/features/pnl/utils/pnl-summary';
 import {
   computeAssetPnl,
   pnlPercent,
@@ -41,6 +43,7 @@ export function AssetsTab() {
   const { currencyMode, usdRate } = useUI();
   const [viewMode, setViewMode] = useState<AssetListViewMode>('groups');
   const [zeroValueFilter, setZeroValueFilter] = useState<ZeroValueFilter>('hide');
+  const [pnlView, setPnlView] = useState<PnlView>('active');
   const todayStr = useMemo(() => formatJalaali(todayJalaali()), []);
 
   // Active / this-year / from-the-beginning P/L per asset (one shared engine).
@@ -73,7 +76,7 @@ export function AssetsTab() {
 
   const openAsset = (id: string) => router.push(`/assets/${id}`);
 
-  const rowProps = { transactions, currencyMode, usdRate, onOpen: openAsset };
+  const rowProps = { transactions, currencyMode, usdRate, pnlView, onOpen: openAsset };
 
   return (
     <div className="space-y-5 px-(--ds-gutter) pt-1 pb-6">
@@ -108,6 +111,20 @@ export function AssetsTab() {
               <Chip value="show">شامل صفر</Chip>
             </ChipGroup>
           </div>
+        )}
+
+        {visibleAssets.length > 0 && (
+          <SegmentedControl
+            aria-label="بازه سود"
+            size="sm"
+            value={pnlView}
+            onValueChange={setPnlView}
+            options={[
+              { value: 'active', label: 'سود فعال' },
+              { value: 'year', label: 'سود امسال' },
+              { value: 'allTime', label: 'سود از ابتدا' },
+            ]}
+          />
         )}
 
         {assets.length > 0 && visibleAssets.length === 0 && (
@@ -172,6 +189,7 @@ function AssetListRow({
   currencyMode,
   usdRate,
   pnl,
+  pnlView,
   onOpen,
 }: {
   asset: Asset;
@@ -180,14 +198,23 @@ function AssetListRow({
   currencyMode: Parameters<typeof calculateAssetStats>[2];
   usdRate: number;
   pnl: AssetPnl | undefined;
+  pnlView: PnlView;
   onOpen: (id: string) => void;
 }) {
   const stats = calculateAssetStats(asset, transactions, currencyMode, usdRate);
   const displayValue = currencyMode === 'USD' ? stats.currentValueUsd : stats.currentValueToman;
   const decimals = assetDecimals(asset);
-  // Active (open) P/L on the units held now first: it is the number you can still act on.
-  const inPnl = pnl != null && pnl.included;
-  const hasOpen = inPnl && pnl.holdings > 0 && pnl.active.available && pnl.active.cost.toman > 0;
+  // No price: the open part is unknown, so no range has a true number.
+  const range =
+    !pnl?.included || !pnl.active.available
+      ? null
+      : pnlView === 'active'
+        ? pnl.holdings > 0
+          ? { value: pnl.active.value, base: pnl.active.cost }
+          : null
+        : pnlView === 'year'
+          ? { value: pnl.year.value, base: pnl.year.base }
+          : { value: pnl.allTime.value, base: pnl.allTime.invested };
 
   return (
     <ListRow
@@ -210,10 +237,10 @@ function AssetListRow({
       trailing={
         <span className="flex flex-col items-end gap-1">
           <Amount value={displayValue} currency={currencyMode} size="sm" compact />
-          {hasOpen && (
+          {range && (
             <span className="flex items-center gap-2 text-micro text-fg-subtle">
               {(['TOMAN', 'USD'] as const).map((unit) => {
-                const pct = pnlPercent(pnl.active.value, pnl.active.cost, unit);
+                const pct = pnlPercent(range.value, range.base, unit);
                 return pct === null ? null : (
                   <span key={unit} className="inline-flex items-center gap-0.5" aria-label={`سود ${unit === 'USD' ? 'دلاری' : 'تومانی'}`}>
                     {unit === 'USD' ? '$' : 'ت'} <Delta value={pct} />

@@ -26,6 +26,7 @@ Home shows the portfolio card, near payments and last transactions.
 
 ## Rules
 
+- Shortcuts are saved in `user_preferences.dashboard_layout.shortcuts`. Keys of removed screens are dropped. Saving keeps the other fields.
 - Total = `dashboard/hooks/use-portfolio-value.ts`.
 
 ## Data
