@@ -27,17 +27,6 @@ test('report: a category row opens the ledger for that period', async ({ page })
   await expect(page.getByText('دسته: اجاره')).toBeVisible();
 });
 
-test('home: change a monthly cap in place', async ({ page }) => {
-  await open(page, '/');
-  await page.getByRole('button', { name: 'سقف خوراک' }).click();
-  const field = page.getByRole('dialog').getByLabel('حداکثر هزینه در ماه');
-  await field.fill('7000000');
-  await page.getByRole('dialog').getByRole('button', { name: 'ذخیره' }).click();
-  await expect
-    .poll(async () => (await dbRows<{ category_id: string; monthly_limit_toman: number }>('category_spending_caps')).find((c) => c.category_id === 'c-food')?.monthly_limit_toman)
-    .toBe(7_000_000);
-});
-
 test('offline: a new expense waits in the queue and is sent once online', async ({ page }) => {
   const before = new Set((await dbRows<Tx>('transactions')).map((t) => t.id));
   await open(page, '/transactions/new?type=EXPENSE');
@@ -66,21 +55,15 @@ test('notifications page: tap a row, flip a channel, it is saved', async ({ page
   await open(page, '/settings');
   await page.getByRole('link', { name: /اعلان‌ها و یادآوری‌ها/ }).click();
   await expect(page).toHaveURL(/\/settings\/notifications/);
-  // Defaults: due-today on for both, expense reminder off.
-  await expect(page.getByRole('button', { name: /چک امروز.*تلگرام و اپ/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /یادآور ثبت هزینه‌ها.*خاموش/ })).toBeVisible();
-  // Spending anomaly is on by default; the per-expense alert and the separate price message are gone.
-  await expect(page.getByRole('button', { name: /خرج غیرعادی.*تلگرام و اپ/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /هر هزینه جدید/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /به‌روزرسانی قیمت‌ها/ })).toHaveCount(0);
-  await page.getByRole('button', { name: /اشتراک امروز/ }).click();
+  for (const name of [/پرداخت‌ها.*تلگرام و اپ/, /خرج غیرعادی.*تلگرام و اپ/, /سقف دسته‌ها/, /پشتیبان هفتگی.*تلگرام/, /گزارش ماه.*اپ/])
+    await expect(page.getByRole('button', { name })).toBeVisible();
+  // Removed: they were noise.
+  for (const name of [/یادآور ثبت هزینه/, /خلاصه صبح/]) await expect(page.getByRole('button', { name })).toHaveCount(0);
+  await page.getByRole('button', { name: /پرداخت‌ها/ }).click();
   await page.getByRole('dialog').getByRole('switch', { name: 'اپ' }).click();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: /اشتراک امروز.*تلگرام/ })).toBeVisible();
-  await page.getByRole('button', { name: /خلاصه صبح/ }).click();
-  await page.getByRole('dialog').getByRole('switch', { name: 'تلگرام' }).click();
-  await page.getByRole('dialog').getByRole('radio', { name: 'هفتگی' }).click();
+  await expect(page.getByRole('button', { name: /پرداخت‌ها.*تلگرام$/ })).toBeVisible();
   await expect
-    .poll(async () => (await dbRows<{ channels: Record<string, Record<string, boolean>>; report_interval: string }>('notification_settings'))[0])
-    .toMatchObject({ channels: { 'due_today.subscription': { push: false }, report: { telegram: true } }, report_interval: 'weekly' });
+    .poll(async () => (await dbRows<{ channels: Record<string, Record<string, boolean>> }>('notification_settings'))[0])
+    .toMatchObject({ channels: { payments: { push: false } } });
 });

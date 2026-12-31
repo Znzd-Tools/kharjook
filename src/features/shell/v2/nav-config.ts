@@ -14,7 +14,7 @@ export interface SubNavItem {
 export interface MenuLink {
   href: string;
   label: string;
-  icon: 'repeat' | 'upload' | 'grid' | 'target' | 'settings' | 'rate' | 'source' | 'coins' | 'wallet' | 'chart' | 'archive' | 'place';
+  icon: 'grid' | 'target' | 'settings' | 'rate' | 'coins' | 'wallet' | 'chart' | 'archive' | 'place' | 'loan' | 'check' | 'subscription' | 'person';
 }
 
 export interface TabConfig {
@@ -26,6 +26,8 @@ export interface TabConfig {
   title?: string;
   subNav?: SubNavItem[];
   menu?: MenuLink[];
+  /** Show the menu as a named button instead of ⋯. */
+  menuLabel?: string;
 }
 
 export const TABS: TabConfig[] = [
@@ -38,7 +40,7 @@ export const TABS: TabConfig[] = [
     title: 'تراکنش‌ها',
     subNav: [
       { href: '/transactions', label: 'تراکنش‌ها' },
-      { href: '/reports', label: 'گزارش‌ها', match: ['/reports'] },
+      { href: '/reports/cashflow', label: 'گزارش' },
     ],
     menu: [
       { href: '/manage/categories', label: 'دسته‌بندی‌ها و سقف‌ها', icon: 'grid' },
@@ -55,18 +57,15 @@ export const TABS: TabConfig[] = [
       { href: '/assets', label: 'دارایی‌ها' },
       { href: '/wallets', label: 'کیف پول‌ها' },
       { href: '/pnl', label: 'سود و زیان' },
-      { href: '/portfolio-plan', label: 'برنامه سبد' },
-      { href: '/prices', label: 'قیمت‌ها' },
     ],
     menu: [
-      { href: '/manage/goals', label: 'اهداف تخصیص', icon: 'target' },
-      { href: '/manage/sell-targets', label: 'هدف‌های فروش (دلاری)', icon: 'chart' },
+      { href: '/prices', label: 'قیمت‌ها و نرخ ارز', icon: 'rate' },
+      { href: '/manage/goals', label: 'هدف‌ها', icon: 'target' },
+      { href: '/portfolio-plan', label: 'برنامهٔ سبد', icon: 'chart' },
+      { href: '/manage/places', label: 'محل نگهداری', icon: 'place' },
       { href: '/manage/assets', label: 'ویرایش دارایی‌ها', icon: 'coins' },
       { href: '/manage/wallets', label: 'ویرایش کیف پول‌ها', icon: 'wallet' },
-      { href: '/manage/places', label: 'محل نگهداری دارایی‌ها', icon: 'place' },
       { href: '/manage/archive', label: 'بایگانی', icon: 'archive' },
-      { href: '/manage/rates', label: 'نرخ ارزها', icon: 'rate' },
-      { href: '/manage/price-sources', label: 'منابع قیمت', icon: 'source' },
       { href: '/settings', label: 'تنظیمات', icon: 'settings' },
     ],
   },
@@ -74,18 +73,15 @@ export const TABS: TabConfig[] = [
     key: 'plan',
     label: 'برنامه',
     href: '/deadlines',
-    prefixes: ['/deadlines', '/calendar', '/debts', '/budget', '/liquidity'],
+    prefixes: ['/deadlines', '/debts'],
     title: 'برنامه',
-    subNav: [
-      { href: '/deadlines', label: 'سررسیدها', match: ['/deadlines'] },
-      { href: '/calendar', label: 'تقویم' },
-      { href: '/debts', label: 'بدهی‌ها' },
-      { href: '/budget', label: 'بودجه' },
-      { href: '/liquidity', label: 'نقدینگی' },
-    ],
+    menuLabel: 'مدیریت',
     menu: [
-      { href: '/manage/categories', label: 'دسته‌بندی‌ها و سقف‌ها', icon: 'grid' },
-      { href: '/settings', label: 'تنظیمات', icon: 'settings' },
+      { href: '/deadlines/loans', label: 'وام‌ها و قسط‌ها', icon: 'loan' },
+      { href: '/deadlines/checks', label: 'چک‌ها', icon: 'check' },
+      { href: '/deadlines/subscriptions', label: 'اشتراک‌ها', icon: 'subscription' },
+      { href: '/deadlines/persons', label: 'اشخاص', icon: 'person' },
+      { href: '/debts', label: 'همهٔ بدهی‌ها', icon: 'chart' },
     ],
   },
 ];
@@ -99,11 +95,7 @@ export function tabForPath(pathname: string): TabConfig | null {
 }
 
 /** Pages that show the tab bar and the tab header (list/root screens). */
-const ROOTS = new Set([
-  '/', '/transactions', '/reports', '/reports/cashflow', '/reports/assets',
-  '/assets', '/wallets', '/prices', '/pnl', '/portfolio-plan',
-  '/deadlines', '/calendar', '/debts', '/budget', '/liquidity',
-]);
+const ROOTS = new Set(['/', '/transactions', '/reports/cashflow', '/assets', '/wallets', '/pnl', '/deadlines']);
 
 export function isTabRoot(pathname: string): boolean {
   return ROOTS.has(pathname);

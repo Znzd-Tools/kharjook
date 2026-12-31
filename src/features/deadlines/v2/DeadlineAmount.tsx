@@ -15,15 +15,18 @@ export function DeadlineAmount({
   currency,
   size = 'sm',
   hidden,
+  short,
 }: {
   value: number;
   currency: Currency;
   size?: 'xs' | 'sm';
   hidden?: boolean;
+  /** ۱۵٫۷ م instead of ۱۵٫۷ میلیون تومان. */
+  short?: boolean;
 }) {
   const { currencyRates } = useData();
   if (currency === 'IRT' || currency === 'USD')
-    return <Amount value={value} currency={currency === 'USD' ? 'USD' : 'TOMAN'} size={size} compact hidden={hidden} />;
+    return <Amount value={value} currency={currency === 'USD' ? 'USD' : 'TOMAN'} size={size} compact short={short} hidden={hidden} />;
   const meta = CURRENCY_META[currency];
   const rate = tomanPerUnit(currency, currencyRates);
   const native = value.toLocaleString('fa-IR', { maximumFractionDigits: meta.decimals });
@@ -35,7 +38,7 @@ export function DeadlineAmount({
       </span>
       {rate > 0 && (
         <span className="text-micro text-fg-subtle">
-          ≈ <Amount value={value * rate} size="xs" compact tone="inherit" />
+          ≈ <Amount value={value * rate} size="xs" compact short={short} tone="inherit" />
         </span>
       )}
     </span>

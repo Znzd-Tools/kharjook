@@ -3,7 +3,7 @@ import type { CurrencyMode } from '@/shared/types/domain';
 import { calculateAssetStats } from '@/shared/utils/calculate-asset-stats';
 
 /** groups / all = lists; map = treemap (size = value, color = 30-day change). */
-export type AssetListViewMode = 'groups' | 'all' | 'map';
+export type AssetListViewMode = 'groups' | 'all';
 export type ZeroValueFilter = 'hide' | 'show';
 
 const AMOUNT_EPSILON = 1e-9;

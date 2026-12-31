@@ -1,7 +1,6 @@
 /**
- * Notification center jobs that go to BOTH channels (Telegram + app push),
- * each switched per user in Settings (notification_settings.channels).
- *  - expense_reminder: "did you record today's expenses?" (23:00 job)
+ * Notification center jobs besides the payments message, each switched per
+ * user in Settings (notification_settings.channels).
  */
 import { createSupabaseAdminClient } from '@/shared/lib/supabase/admin';
 import { addDays, formatJalaali, jalaaliWeekday, parseJalaali, todayJalaaliInTimezone } from '@/shared/utils/jalali';
@@ -10,16 +9,12 @@ import { sendTelegramDocument, sendTelegramMessage } from '@/features/notificati
 import { buildBackup } from '@/features/backup/build-backup';
 import { buildMonthlyReview, previousMonth, reviewLines, type ReviewSnapshot } from '@/features/monthly-review/monthly-review';
 import { monthFacts, type FactTx } from '@/features/monthly-review/month-facts';
-import { formatTelegramMoney } from '@/features/notifications/telegram/utils/format-helpers';
 import { isPushConfigured, sendPushToUser } from '@/features/notifications/push/send-push';
 import { isOn, type NotifKey } from '@/features/notifications/utils/notification-prefs';
 import { processCategoryCapAlertsForUser } from '@/features/categories/services/category-cap-alerts';
-import { loadBook } from '@/features/mcp/book';
 import { anomalyMessage, findSpendAnomalies, ANOMALY_RULES, type AnomalyCategory } from '@/features/notifications/utils/spend-anomaly';
 import { daysBetweenJalaali } from '@/features/notifications/utils/jalali-days';
 import { formatMoney } from '@/design-system/lib/format';
-import { computeAssetPnl } from '@/features/reports/utils/asset-pnl';
-import { activeProfitPctUsd, decide, formatCurrent, formatTargetValue, isStopLoss, SELL_KIND_LABEL, type SellTarget } from '@/features/sell-targets/utils/sell-targets';
 
 const TEHRAN = 'Asia/Tehran';
 const fa = (n: number) => n.toLocaleString('fa-IR');
@@ -87,44 +82,6 @@ async function deliver(
   return sent;
 }
 
-/** 23:00 Tehran: remind to record today's expenses. */
-export async function processEveningReminders(): Promise<{ sent: number; errors: string[] }> {
-  const users = await loadUsers();
-  const today = formatJalaali(todayJalaaliInTimezone(TEHRAN));
-  const admin = createSupabaseAdminClient();
-  const errors: string[] = [];
-  let sent = 0;
-  for (const [userId, ctx] of users) {
-    const wants = isOn(ctx.channels, 'expense_reminder', 'telegram') || isOn(ctx.channels, 'expense_reminder', 'push');
-    if (!wants) continue;
-    try {
-      if (!(await once(userId, 'expense_reminder', today))) continue;
-      const { data } = await admin
-        .from('transactions')
-        .select('amount_toman_at_time')
-        .eq('user_id', userId)
-        .eq('type', 'EXPENSE').eq('is_loan_flow', false)
-        .eq('date_string', today);
-      const rows = (data ?? []) as { amount_toman_at_time: number | null }[];
-      const total = rows.reduce((s, r) => s + (Number(r.amount_toman_at_time) || 0), 0);
-      const body =
-        rows.length > 0
-          ? `امروز ${fa(rows.length)} هزینه ثبت کردی · جمع ${formatTelegramMoney(total, 'TOMAN')}. چیزی جا نمانده؟`
-          : 'امروز هیچ هزینه‌ای ثبت نکردی. اگر خرجی داشتی، همین حالا ثبتش کن.';
-      sent += await deliver(userId, ctx, 'expense_reminder', {
-        telegram: `🌙 ${body}`,
-        title: 'ثبت هزینه‌های امروز',
-        body,
-        url: '/transactions/new?type=EXPENSE',
-        tag: `expense:${today}`,
-      });
-    } catch (e) {
-      errors.push(`${userId}:${(e as Error).message}`);
-    }
-  }
-  return { sent, errors };
-}
-
 /**
  * Cap alerts for users who get them only in the app (the Telegram loop in
  * dispatch-notifications already sends both channels when Telegram is on).
@@ -143,62 +100,6 @@ export async function processPushOnlyCapAlerts(): Promise<number> {
     }
   }
   return sent;
-}
-
-/**
- * Sell targets (dollar only). Run after a price refresh (10:00 and 23:00).
- * A reached target warns once and is disarmed; it arms again when the value
- * moves 3% back (see sell-targets utils).
- */
-export async function processSellTargets(): Promise<{ sent: number; errors: string[] }> {
-  const admin = createSupabaseAdminClient();
-  const { data, error } = await admin.from('asset_sell_targets').select('*');
-  if (error) return { sent: 0, errors: [`sell_targets:${error.message}`] };
-  const targets = (data ?? []) as SellTarget[];
-  const byUser = new Map<string, SellTarget[]>();
-  for (const t of targets) byUser.set(t.user_id, [...(byUser.get(t.user_id) ?? []), t]);
-  if (byUser.size === 0) return { sent: 0, errors: [] };
-  const users = await loadUsers([...byUser.keys()]);
-  const todayStr = formatJalaali(todayJalaaliInTimezone(TEHRAN));
-  const errors: string[] = [];
-  let sent = 0;
-  for (const [userId, list] of byUser) {
-    try {
-      const book = await loadBook(userId);
-      const ctx = users.get(userId);
-      for (const t of list) {
-        const asset = book.assets.find((a) => a.id === t.asset_id);
-        if (!asset) continue; // archived or deleted
-        const pnl = computeAssetPnl(asset, book.transactions, book.dailyPrices, book.usdRate, todayStr);
-        const market = {
-          priceUsd: Number(asset.price_usd) > 0 ? Number(asset.price_usd) : null,
-          profitPctUsd: activeProfitPctUsd(pnl.active),
-        };
-        const action = decide(t, market, pnl.holdings);
-        if (action === 'rearm') {
-          await admin.from('asset_sell_targets').update({ armed: true, updated_at: new Date().toISOString() }).eq('id', t.id);
-          continue;
-        }
-        if (action !== 'warn') continue;
-        await admin.from('asset_sell_targets').update({ armed: false, triggered_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', t.id);
-        if (!ctx) continue;
-        const stop = isStopLoss(t.kind);
-        const profit = market.profitPctUsd != null ? ` · سود فعال دلاری: ${formatCurrent('profit_pct', market)}` : '';
-        const head = stop ? `${asset.name} به حد ضرر رسید` : `${asset.name} به هدف فروش رسید`;
-        const line = `${SELL_KIND_LABEL[t.kind]} ${formatTargetValue(t.kind, Number(t.value))} · الان ${formatCurrent(t.kind, market)}${t.kind === 'profit_pct' || t.kind === 'loss_pct' ? '' : profit}`;
-        sent += await deliver(userId, ctx, 'sell_target', {
-          telegram: `${stop ? '⚠️' : '🎯'} ${head}\n${line}${t.note ? `\n${t.note}` : ''}`,
-          title: head,
-          body: line,
-          url: `/assets/${asset.id}`,
-          tag: `sell:${t.id}`,
-        });
-      }
-    } catch (e) {
-      errors.push(`${userId}:${(e as Error).message}`);
-    }
-  }
-  return { sent, errors };
 }
 
 /**
@@ -243,8 +144,7 @@ export async function processMonthlyReview(force = false): Promise<{ sent: numbe
   const errors: string[] = [];
   let sent = 0;
   for (const [userId, ctx] of users) {
-    const wants = isOn(ctx.channels, 'monthly_review', 'telegram') || isOn(ctx.channels, 'monthly_review', 'push');
-    if (!wants) continue;
+    if (!ctx.hasPush || !isOn(ctx.channels, 'monthly_review', 'push')) continue;
     try {
       if (!(await once(userId, 'monthly_review', range.start))) continue;
       const txCols = 'date_string, amount_usd_at_time, amount_toman_at_time, category_id, note';

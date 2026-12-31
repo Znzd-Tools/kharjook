@@ -1,10 +1,10 @@
 import webpush from 'web-push';
 import { createSupabaseAdminClient } from '@/shared/lib/supabase/admin';
-import { todayJalaaliInTimezone } from '@/shared/utils/jalali';
+import { formatJalaali, todayJalaaliInTimezone } from '@/shared/utils/jalali';
 import { tomanPerUnit } from '@/shared/utils/currency-conversion';
 import { installmentRemainingAmount } from '@/features/deadlines/utils/installment-remaining';
 import { loanAmountToToman } from '@/features/deadlines/utils/loan-amount';
-import { installmentDaysUntilDue, TEHRAN_TIMEZONE } from '@/features/notifications/telegram/utils/format-debts-list';
+import { daysBetweenJalaali, TEHRAN_TIMEZONE } from '@/features/notifications/utils/jalali-days';
 import { formatTelegramMoney } from '@/features/notifications/telegram/utils/format-helpers';
 import type { Check, CurrencyRate, Loan, LoanInstallment, Subscription } from '@/shared/types/domain';
 import { buildPushReminders, settleRequest } from './reminders';
@@ -94,10 +94,11 @@ export async function processPushReminders(): Promise<{ sent: number; errors: st
     ? await admin.from('notification_settings').select('user_id, channels').in('user_id', userIds)
     : { data: [] };
   const channelsOf = (id: string) => ((settingsRows ?? []) as { user_id: string; channels: unknown }[]).find((r) => r.user_id === id)?.channels ?? {};
-  const today = todayJalaaliInTimezone(TEHRAN_TIMEZONE);
-  const daysUntil = (d: string) => installmentDaysUntilDue(d, today);
+  const todayStr = formatJalaali(todayJalaaliInTimezone(TEHRAN_TIMEZONE));
+  const daysUntil = (d: string) => daysBetweenJalaali(todayStr, d);
 
   for (const userId of userIds) {
+    if (!isOn(channelsOf(userId), 'payments', 'push')) continue;
     try {
       const [checks, installments, subscriptions, rates] = await Promise.all([
         admin.from('checks').select('*').eq('user_id', userId).eq('status', 'pending').eq('is_guarantee', false).is('deleted_at', null),
@@ -119,17 +120,8 @@ export async function processPushReminders(): Promise<{ sent: number; errors: st
       const assetsById = new Map(((assetRows ?? []) as { id: string; price_toman: number }[]).map((a) => [a.id, { price_toman: Number(a.price_toman) }]));
       const money = (toman: number) => formatTelegramMoney(toman, 'TOMAN');
 
-      const ch = channelsOf(userId);
       const reminders = buildPushReminders({
         daysUntil,
-        prefs: {
-          dueToday: {
-            check: isOn(ch, 'due_today.check', 'push'),
-            installment: isOn(ch, 'due_today.installment', 'push'),
-            subscription: isOn(ch, 'due_today.subscription', 'push'),
-          },
-          advance: isOn(ch, 'advance', 'push'),
-        },
         checks: ((checks.data ?? []) as Check[]).map((c) => ({
           id: c.id, title: c.title, due_date_string: c.due_date_string, wallet_id: c.wallet_id,
           amountLabel: money(c.amount * tomanPerUnit(c.currency, rateRows)),

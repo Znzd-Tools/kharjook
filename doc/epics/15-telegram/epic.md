@@ -2,18 +2,17 @@
 
 ## Goal
 
-The user links Telegram and/or turns on app push on a device, and chooses per notification which channel gets it. The Telegram bot only sends notifications and reminders.
+The user links Telegram and/or turns on app push on a device, and chooses per notification which channel gets it. The Telegram bot only sends.
 
 ## In scope
 
 - Link and unlink Telegram
 - App push on a device (subscribe, unsubscribe, test)
 - Per-notification channel switches
-- The «پرداخت» button on an installment reminder
 
 ## Out of scope
 
-- Any bot menu, quick add, SMS import, report on demand, or other money action in the bot (removed 1405/08)
+- Any bot menu, button, quick add, SMS import, report on demand, or other money action in the bot (removed 1405/08)
 - A second chat app
 
 ## Stories

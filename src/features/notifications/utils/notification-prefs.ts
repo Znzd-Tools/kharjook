@@ -4,47 +4,32 @@
  * defaults below, so old rows and new users work without a migration of data.
  */
 export type NotifChannel = 'telegram' | 'push';
-export type NotifKey =
-  | 'due_today.check'
-  | 'due_today.subscription'
-  | 'due_today.installment'
-  | 'advance'
-  | 'expense_reminder'
-  | 'cap_alert'
-  | 'spend_anomaly'
-  | 'sell_target'
-  | 'backup'
-  | 'monthly_review'
-  | 'report';
+export type NotifKey = 'payments' | 'spend_anomaly' | 'cap_alert' | 'backup' | 'monthly_review';
 
 export type NotifChannels = Partial<Record<NotifKey, Partial<Record<NotifChannel, boolean>>>>;
 
-export const NOTIF_DEFAULTS: Record<NotifKey, Record<NotifChannel, boolean>> = {
-  'due_today.check': { telegram: true, push: true },
-  'due_today.subscription': { telegram: true, push: true },
-  'due_today.installment': { telegram: true, push: true },
-  advance: { telegram: true, push: true },
-  expense_reminder: { telegram: false, push: false },
-  /** Category monthly cap reached 80% / 100%. */
-  cap_alert: { telegram: true, push: true },
+/** Default of each switch. A missing channel = that notification never goes there. */
+export const NOTIF_DEFAULTS: Record<NotifKey, Partial<Record<NotifChannel, boolean>>> = {
+  /** Overdue, today and the next days. Telegram: one message; app: one push per item. */
+  payments: { telegram: true, push: true },
   /** A main expense category this week far above its usual week. */
   spend_anomaly: { telegram: true, push: true },
-  /** An asset reached a dollar sell target or stop loss. */
-  sell_target: { telegram: true, push: true },
-  /** Weekly full backup file (Telegram only: it is a file). */
-  backup: { telegram: true, push: false },
-  /** 1st of each Jalali month: last month in dollars. */
-  monthly_review: { telegram: true, push: true },
-  /** Morning summary at 10:00 (daily) or a weekly report; prices are inside it. */
-  report: { telegram: false, push: false },
+  /** Category monthly cap reached 80% / 100%. */
+  cap_alert: { telegram: true, push: true },
+  /** Weekly full backup file (a push cannot carry a file). */
+  backup: { telegram: true },
+  /** 1st of each Jalali month: last month in dollars. App only. */
+  monthly_review: { push: true },
 };
 
 export const NOTIF_KEYS = Object.keys(NOTIF_DEFAULTS) as NotifKey[];
 
 export function isOn(channels: unknown, key: NotifKey, channel: NotifChannel): boolean {
   const c = (channels && typeof channels === 'object' ? channels : {}) as NotifChannels;
+  const fallback = NOTIF_DEFAULTS[key][channel];
+  if (fallback === undefined) return false;
   const v = c[key]?.[channel];
-  return typeof v === 'boolean' ? v : NOTIF_DEFAULTS[key][channel];
+  return typeof v === 'boolean' ? v : fallback;
 }
 
 /** Clean user input: only known keys and booleans. */
@@ -63,9 +48,3 @@ export function sanitizeChannels(input: unknown): NotifChannels {
   }
   return out;
 }
-
-export const DUE_TODAY_KEY = {
-  check: 'due_today.check',
-  subscription: 'due_today.subscription',
-  installment: 'due_today.installment',
-} as const satisfies Record<string, NotifKey>;

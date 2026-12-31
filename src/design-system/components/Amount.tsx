@@ -41,6 +41,8 @@ export interface AmountProps extends VariantProps<typeof amountVariants> {
   signed?: boolean;
   /** ۱۲٫۵ میلیون instead of ۱۲٬۵۰۰٬۰۰۰. */
   compact?: boolean;
+  /** ۱۵٫۷ م: shortest form for dense rows. The full unit stays in the label. */
+  short?: boolean;
   /** Hide the number (privacy mode). */
   hidden?: boolean;
   /** Hide the unit text. */
@@ -61,6 +63,7 @@ export function Amount({
   tone = 'default',
   signed,
   compact,
+  short,
   hidden,
   hideUnit,
   fractionDigits,
@@ -78,7 +81,7 @@ export function Amount({
       </span>
     );
   }
-  const m = formatMoney(value, { currency, signed, compact, fractionDigits });
+  const m = formatMoney(value, { currency, signed, compact: compact || short, short, fractionDigits });
   const resolved = tone === 'auto' ? (value > 0 ? 'positive' : value < 0 ? 'negative' : 'muted') : tone;
   const unit = hideUnit ? null : (
     <span data-unit className="opacity-70">

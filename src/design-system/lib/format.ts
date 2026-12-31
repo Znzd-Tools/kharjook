@@ -8,6 +8,8 @@ export interface FormatMoneyOptions {
   signed?: boolean;
   /** Compact notation: ۱٫۴۵ میلیون / ۳۵۰ هزار (max 2 decimals). Default: false. */
   compact?: boolean;
+  /** Shortest form for dense rows: ۱۵٫۷ م / ۲۳۰ هزار. Implies compact. */
+  short?: boolean;
   /** Override decimals. Default: 0 for TOMAN, 2 for USD. */
   fractionDigits?: number;
   /** Persian digits. Default: true. */
@@ -39,7 +41,8 @@ export function formatMoney(value: number, options: FormatMoneyOptions = {}): Fo
   const {
     currency = 'TOMAN',
     signed = false,
-    compact = false,
+    short = false,
+    compact = short,
     persianDigits = true,
   } = options;
   const safe = Number.isFinite(value) ? value : 0;
@@ -56,10 +59,11 @@ export function formatMoney(value: number, options: FormatMoneyOptions = {}): Fo
     }
   }
 
+  const compactDigits = short && scaled >= 10 ? 1 : 2;
   const raw = scaled.toLocaleString('en-US', {
     minimumFractionDigits: compact && scaleLabel ? 0 : digits,
     // Compact keeps 2 decimals: 1,450,000 → ۱٫۴۵ میلیون (not ۱٫۵).
-    maximumFractionDigits: compact && scaleLabel ? 2 : digits,
+    maximumFractionDigits: compact && scaleLabel ? compactDigits : digits,
   });
   const number = persianDigits ? toPersianDigits(raw).replace(/\./g, '٫').replace(/,/g, '٬') : raw;
 
@@ -67,9 +71,10 @@ export function formatMoney(value: number, options: FormatMoneyOptions = {}): Fo
   const unitFirst = currency === 'USD';
   const unit = currency === 'USD' ? (scaleLabel ? `${scaleLabel} دلار` : '$') : scaleLabel ? `${scaleLabel} تومان` : 'تومان';
   const useUnitFirst = unitFirst && !scaleLabel;
+  const shownUnit = short && currency !== 'USD' && scaleLabel ? (scaleLabel === 'میلیون' ? 'م' : scaleLabel) : unit;
   const text = useUnitFirst ? `${sign}${unit}${number}` : `${sign}${number} ${unit}`;
 
-  return { sign, number, unit, unitFirst: useUnitFirst, text };
+  return { sign, number, unit: shownUnit, unitFirst: useUnitFirst, text };
 }
 
 /** Percent with Persian digits and sign. 0.1234 → "+۱۲٫۳٪" when ratio=true. */

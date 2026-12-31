@@ -45,7 +45,6 @@ The cap editor is on the expense category. Other kinds have no cap control.
 
 - US-02-03
 - US-FE-09-01
-- US-FE-03-03
 
 ## Test notes
 

@@ -132,7 +132,6 @@ export function NetWorthTrend({ rows }: { rows: SnapshotPoint[] | null }) {
             <span className={usdChange >= 0 ? 'text-positive-ink font-semibold' : 'text-negative-ink font-semibold'}>
               {usdChange >= 0 ? 'رشد' : 'افت'} {Math.abs(usdChange).toLocaleString('fa-IR', { maximumFractionDigits: 1 })}٪
             </span>
-            . {usdChange < tomChange ? 'بخشی از رشد تومانی فقط تورم است.' : ''}
           </p>
         )}
       </div>

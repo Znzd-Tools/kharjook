@@ -1,4 +1,4 @@
-import { dbRows, expect, open, test } from './fixtures';
+import { dbRows, expect, open, setRows, test } from './fixtures';
 
 type Row = Record<string, unknown> & { id: string };
 
@@ -51,31 +51,6 @@ test('partial payment of an installment', async ({ page }) => {
   await expect.poll(async () => (await dbRows<Row>('loan_installments')).find((i) => i.id === 'inst7')).toMatchObject({ paid_amount: 2000000, is_paid: false });
 });
 
-test('person settle opens a pre-filled transfer', async ({ page }) => {
-  await open(page, '/deadlines');
-  await page.getByRole('radio', { name: /طلب و بدهی/ }).click();
-  await expect(page).toHaveURL(/v=people/);
-  await page.getByRole('button', { name: 'تسویه' }).click();
-  await expect(page).toHaveURL(/type=TRANSFER.*personId=p-ali/);
-});
-
-test('every hub stays reachable (one segment each)', async ({ page }) => {
-  await open(page, '/deadlines');
-  for (const name of ['چک‌ها', 'اشتراک‌ها']) await expect(page.getByRole('link', { name: new RegExp(name) }).last()).toBeVisible();
-  await page.getByRole('radio', { name: /وام‌ها/ }).click();
-  await expect(page.getByText('مدیریت و وام جدید')).toBeVisible();
-  await page.getByRole('radio', { name: /طلب و بدهی/ }).click();
-  await expect(page.getByText('همه اشخاص')).toBeVisible();
-});
-
-test('plan: filter by type only (no category filter)', async ({ page }) => {
-  await open(page, '/deadlines');
-  await expect(page.getByRole('group', { name: 'دسته' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'چک', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'پرداخت چک آقای رضایی' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'پرداخت وام مسکن' })).toHaveCount(0);
-});
-
 test('plan: a Lira subscription shows ₺, not Toman', async ({ page }) => {
   await open(page, '/deadlines');
   const row = page.getByRole('listitem').filter({ hasText: 'Spotify' });
@@ -90,4 +65,41 @@ test('installments of a deleted loan never show', async ({ page }) => {
   await open(page, '/debts');
   await expect(page.getByText('وام مسکن').first()).toBeVisible();
   await expect(page.getByText('وام حذف‌شده')).toHaveCount(0);
+});
+
+test('payments of one day: one group, paid together, one undo', async ({ page }) => {
+  const [inst] = (await dbRows<Row>('loan_installments')).filter((i) => i.id === 'inst7');
+  const loans = await dbRows<Row>('loans');
+  const loan = loans.find((l) => l.id === inst!.loan_id)!;
+  await setRows('loans', [{ ...loan, title: 'اسنپ پی - کفش' }, { ...loan, id: 'loan-2', title: 'اسنپ پی - کتاب' }]);
+  // Same provider, same day; the only installment left of the second loan.
+  await setRows('loan_installments', [...(await dbRows<Row>('loan_installments')), { ...inst!, id: 'inst-2', loan_id: 'loan-2' }]);
+  await setRows('checks', []);
+  await open(page, '/deadlines');
+  await expect(page.getByRole('button', { name: 'پرداخت همه اسنپ‌پی' }).first()).toBeVisible();
+  // The badge says how many of the group are a last installment.
+  await expect(page.getByRole('listitem').filter({ hasText: 'اسنپ‌پی' }).first()).toContainText('۱ قسط آخر');
+  const before = (await dbRows('transactions')).length;
+  const paid = async () => (await dbRows<Row>('loan_installments')).filter((i) => ['inst7', 'inst-2'].includes(i.id) && i.is_paid).length;
+  await page.getByRole('button', { name: 'پرداخت همه اسنپ‌پی' }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'پرداخت همه', exact: true }).click();
+  await expect.poll(paid).toBe(2);
+  await page.getByRole('button', { name: 'برگردان' }).click();
+  await expect.poll(paid).toBe(0);
+  await expect.poll(async () => (await dbRows('transactions')).length).toBe(before);
+});
+
+test('the last installment of a loan says so', async ({ page }) => {
+  await setRows('loan_installments', (await dbRows<Row>('loan_installments')).filter((i) => i.id === 'inst7'));
+  await open(page, '/deadlines');
+  await expect(page.getByRole('listitem').filter({ hasText: 'وام مسکن' })).toContainText('قسط آخر');
+});
+
+test('loans, cheques, subscriptions and persons are one tap away in «مدیریت»', async ({ page }) => {
+  for (const [name, url] of [['وام‌ها و قسط‌ها', /loans/], ['چک‌ها', /checks/], ['اشتراک‌ها', /subscriptions/], ['اشخاص', /persons/]] as const) {
+    await open(page, '/deadlines');
+    await page.getByRole('button', { name: 'مدیریت' }).click();
+    await page.getByRole('menuitem', { name }).click();
+    await expect(page).toHaveURL(url);
+  }
 });

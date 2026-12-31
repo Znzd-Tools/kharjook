@@ -371,13 +371,13 @@ export function PortfolioProvider({
         const loanIds = Array.from(new Set(installments.map((item) => item.loan_id)));
         const { data: loansData, error: loanError } = await supabase
           .from('loans')
-          .select('id,title,currency,asset_id,default_wallet_id')
+          .select('id,title,currency,asset_id,default_wallet_id,auto_income_wallet_id')
           .in('id', loanIds)
           .is('deleted_at', null);
         if (seq !== fetchSeq.current) return;
         if (loanError) throw loanError;
         const loanMap = new Map(
-          ((loansData ?? []) as Pick<Loan, 'id' | 'title' | 'currency' | 'asset_id' | 'default_wallet_id'>[]).map((loan) => [
+          ((loansData ?? []) as Pick<Loan, 'id' | 'title' | 'currency' | 'asset_id' | 'default_wallet_id' | 'auto_income_wallet_id'>[]).map((loan) => [
             loan.id,
             loan,
           ])
@@ -387,7 +387,7 @@ export function PortfolioProvider({
           ...item,
           loanTitle: loanMap.get(item.loan_id)?.title,
           loanAssetId: loanMap.get(item.loan_id)?.asset_id,
-          loanWalletId: loanMap.get(item.loan_id)?.default_wallet_id,
+          loanWalletId: loanMap.get(item.loan_id)?.default_wallet_id ?? loanMap.get(item.loan_id)?.auto_income_wallet_id,
           loanCurrency: loanMap.get(item.loan_id)?.currency,
         }));
       }

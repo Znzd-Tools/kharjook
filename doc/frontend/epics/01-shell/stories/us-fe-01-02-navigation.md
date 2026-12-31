@@ -14,13 +14,13 @@ As a signed-in user, I want primary tabs and a short secondary path, so that eve
 
 ## Outcome
 
-Dashboard, assets, wallets, deadlines, and new transaction are primary. Every other route is still reachable.
+Four tabs (خانه, تراکنش‌ها, سبد, برنامه) and «+» are primary. Every other route is still reachable.
 
 ## Acceptance criteria
 
-1. Given the signed-in shell, when I look at primary navigation, then I can open داشبورد, دارایی‌ها, کیف پول‌ها, سررسید, and ثبت تراکنش.
+1. Given the signed-in shell, when I look at primary navigation, then I can open خانه, تراکنش‌ها, سبد, برنامه, and «+».
 2. Given portfolio data is still loading, when I try ثبت تراکنش, then the control is unavailable.
-3. Given I am on home, when I follow secondary navigation, then I can open transactions, reports, prices, manage assets, budget, goals, categories, and settings.
+3. Given a tab, when I open its sub tabs or menu, then I can open reports, prices, goals, places, categories, loans, cheques, subscriptions, persons, debts and settings.
 4. Given a direct URL, when I load it, then that screen renders even if I did not tap the nav.
 
 ## Rules

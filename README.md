@@ -1,6 +1,6 @@
 # Kharjook (خرجوک)
 
-Persian RTL personal finance PWA — assets, wallets, cashflow, loans, cheques, subscriptions, budget envelopes, goals, and notifications (Telegram and app push).
+Persian RTL personal finance PWA — assets, wallets, cashflow, loans, cheques, subscriptions, goals, and notifications (Telegram and app push).
 
 ## Getting Started
 
@@ -62,24 +62,22 @@ Commit the generated snapshot so new contributors can audit RLS and indexes.
 
 ## Notifications (Telegram and app push)
 
-The Telegram bot only sends notifications and reminders. It has no menus or money actions. Everything else is in the app.
+The Telegram bot only sends messages. It has no commands, menus or buttons. Everything else is in the app.
 
 1. Create a bot via [@BotFather](https://t.me/BotFather); set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`.
 2. Register the webhook: `https://YOUR_DOMAIN/api/telegram/webhook`.
 3. App push (optional): `npx web-push generate-vapid-keys`, then set `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (`mailto:…`).
 4. In the app: **Settings → اعلان‌ها**. Connect Telegram, turn on «اپ روی این دستگاه», and choose for each notification Telegram and/or app:
-   - due today (cheque / installment / subscription) — 10:00
-   - N days before the due date (per item, default 2) — 10:00
-   - each new expense; category cap 80% / 100%
-   - «ثبت هزینه‌های امروز» — 23:00
-   - prices updated — after the daily refresh
-   - periodic report (Telegram only)
+   - payments: overdue, today, next days, wallet shortage — 10:00, only when needed
+   - unusual spending; category cap 80% / 100%
+   - weekly backup file — Friday (Telegram only)
+   - monthly review (app only)
 
 Manual job test:
 
 ```bash
 curl -H "Authorization: Bearer YOUR_CRON_SECRET" https://YOUR_DOMAIN/api/cron/notifications   # 10:00 job
-curl -H "Authorization: Bearer YOUR_CRON_SECRET" https://YOUR_DOMAIN/api/cron/evening         # 23:00 job
+curl -H "Authorization: Bearer YOUR_CRON_SECRET" https://YOUR_DOMAIN/api/cron/evening         # 23:00 job (prices only)
 ```
 
 ## Net-worth history

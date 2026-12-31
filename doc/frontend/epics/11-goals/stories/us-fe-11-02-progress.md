@@ -46,7 +46,6 @@ Progress rows come from the server, including unpriced and missing-target flags.
 
 - US-12-02
 - US-FE-11-01
-- US-FE-03-04
 
 ## Test notes
 

@@ -13,7 +13,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAllTags } from '@/features/transactions/components/TagPicker';
 import {
   Amount,
-  Avatar,
   Banner,
   Button,
   Checkbox,
@@ -36,7 +35,7 @@ import {
   Text,
   useLongPress,
 } from '@/design-system';
-import { ArrowLeftRight, Coins, Copy, Download, Pencil, Receipt, RefreshCw, Trash2, X } from '@/design-system/icons';
+import { Copy, Download, Pencil, Receipt, Trash2, X } from '@/design-system/icons';
 import type { Transaction } from '@/shared/types/domain';
 import { addDays, formatJalaali, formatJalaaliHuman, parseJalaali, todayJalaali } from '@/shared/utils/jalali';
 import { currentPeriod, shiftPeriod } from '@/shared/utils/period';
@@ -47,7 +46,7 @@ import { transactionMatchesSearch } from '@/features/transactions/utils/transact
 import { downloadTransactionCsv } from '@/features/transactions/utils/export-transaction-csv';
 import { describeTransaction, netToman, type TransactionRowView } from '@/features/transactions/utils/describe-transaction';
 import { useTransactionActions } from '@/features/transactions/hooks/use-transaction-actions';
-import { categoryIcon } from './category-icon';
+import { TransactionAvatar } from './TransactionAvatar';
 import { useQueuedCount } from '@/features/transactions/components/OutboxSync';
 import { collectDescendantCategoryIds } from '@/features/categories/utils/category-spending-caps';
 
@@ -70,19 +69,11 @@ const PERIOD_CHIPS: [PeriodFilter, string][] = [
   ['all', 'همه'],
   ['custom', 'بازه دلخواه'],
 ];
-const TINTS = ['peach', 'mint', 'sky', 'lemon', 'lilac', 'rose'] as const;
 const PAGE = 60;
 
 type Item =
   | { kind: 'single'; key: string; date: string; created: string; tx: Transaction; view: TransactionRowView }
   | { kind: 'convert'; key: string; date: string; created: string; group: ConvertTransactionGroup };
-
-function tintFor(id: string | null) {
-  if (!id) return 'lilac' as const;
-  let h = 0;
-  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return TINTS[h % TINTS.length]!;
-}
 
 function dayLabel(date: string, today: string, yesterday: string) {
   if (date === today) return 'امروز';
@@ -488,21 +479,14 @@ function LedgerRow({
   let trailing;
   if (item.kind === 'convert') {
     const { sell, buy } = item.group;
-    leading = <Avatar tone="lilac" fallback={<RefreshCw />} />;
+    leading = <TransactionAvatar tx={sell} convert />;
     title = `تبدیل ${assetsName(sell.source_asset_id ?? sell.asset_id)} به ${assetsName(buy.target_asset_id ?? buy.asset_id)}`;
     subtitle = 'فروش و خرید هم‌زمان';
     trailing = <Amount value={Number(sell.amount_toman_at_time ?? 0)} size="sm" compact />;
   } else {
     const v = item.view;
     const tx = item.tx;
-    leading =
-      tx.type === 'TRANSFER' ? (
-        <Avatar tone="sky" fallback={<ArrowLeftRight />} />
-      ) : tx.type === 'BUY' || tx.type === 'SELL' ? (
-        <Avatar tone="lemon" fallback={<Coins />} />
-      ) : (
-        <Avatar tone={tintFor(tx.category_id)} fallback={categoryIcon(v.categoryName ?? '')} />
-      );
+    leading = <TransactionAvatar tx={tx} categoryName={v.categoryName} />;
     title = v.title;
     subtitle = v.subtitle;
     trailing =

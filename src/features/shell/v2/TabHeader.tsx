@@ -4,45 +4,52 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Avatar,
+  Button,
   IconButton,
   Menu,
-  SegmentedControl,
   TopBar,
   cn,
 } from "@/design-system";
 import {
+  Archive,
   BarChart3,
   Coins,
+  FileText,
+  Landmark,
   LayoutGrid,
   MoreHorizontal,
   Percent,
-  Repeat,
   Search,
   Settings,
   Target,
-  TrendingUp,
-  Download,
+  Users,
   Wallet,
-  Archive,
-  Landmark,
+  Zap,
 } from "@/design-system/icons";
-import { useAuth, useUI } from "@/features/portfolio/PortfolioProvider";
+import { useAuth } from "@/features/portfolio/PortfolioProvider";
 import { haptic } from "@/shared/utils/haptics";
 import { isSubNavActive, type MenuLink, type TabConfig } from "./nav-config";
 
 const MENU_ICON: Record<MenuLink["icon"], React.ReactNode> = {
-  repeat: <Repeat />,
-  upload: <Download />,
   grid: <LayoutGrid />,
   target: <Target />,
   settings: <Settings />,
   rate: <Percent />,
-  source: <TrendingUp />,
   coins: <Coins />,
   wallet: <Wallet />,
   chart: <BarChart3 />,
   archive: <Archive />,
   place: <Landmark />,
+  loan: <Landmark />,
+  check: <FileText />,
+  subscription: <Zap />,
+  person: <Users />,
+};
+
+/** The active sub tab is always in view, also after a deep link. */
+const showActive = (el: HTMLAnchorElement | null) => {
+  const nav = el?.parentElement;
+  if (el && nav && nav.scrollWidth > nav.clientWidth) el.scrollIntoView({ inline: "center", block: "nearest" });
 };
 
 /** Header for tab root screens: title, sub navigation and one ⋯ menu. */
@@ -57,11 +64,11 @@ export function TabHeader({
 }) {
   const router = useRouter();
   const { user } = useAuth();
-  const { currencyMode, setCurrencyMode, usdRateIsSet } = useUI();
 
   if (tab.key === "home") {
     return (
       <TopBar
+        title="خرجوک"
         leading={
           <Link
             href="/settings"
@@ -73,28 +80,7 @@ export function TabHeader({
           </Link>
         }
         actions={
-          <>
-            <IconButton
-              aria-label="جستجو"
-              icon={<Search />}
-              onClick={onSearch}
-            />
-            <SegmentedControl
-              aria-label="واحد نمایش"
-              size="sm"
-              fullWidth={false}
-              value={currencyMode}
-              onValueChange={(v) => {
-                haptic("selection");
-                if (v === "USD" && !usdRateIsSet) router.push("/manage/rates");
-                else setCurrencyMode(v);
-              }}
-              options={[
-                { value: "TOMAN", label: "تومان" },
-                { value: "USD", label: "دلار" },
-              ]}
-            />
-          </>
+          <IconButton aria-label="جستجو" icon={<Search />} onClick={onSearch} />
         }
       />
     );
@@ -116,10 +102,16 @@ export function TabHeader({
             {tab.menu ? (
               <Menu
                 trigger={
-                  <IconButton
-                    aria-label="گزینه‌های بیشتر"
-                    icon={<MoreHorizontal />}
-                  />
+                  tab.menuLabel ? (
+                    <Button size="sm" variant="secondary" startIcon={<LayoutGrid />}>
+                      {tab.menuLabel}
+                    </Button>
+                  ) : (
+                    <IconButton
+                      aria-label="گزینه‌های بیشتر"
+                      icon={<MoreHorizontal />}
+                    />
+                  )
                 }
                 items={tab.menu.map((m) => ({
                   key: m.href,
@@ -142,6 +134,7 @@ export function TabHeader({
             return (
               <Link
                 key={item.href}
+                ref={active ? showActive : undefined}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 onClick={() => haptic("selection")}

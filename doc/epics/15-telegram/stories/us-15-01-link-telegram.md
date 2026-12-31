@@ -32,7 +32,7 @@ A one-time link opens the bot. Start on that link binds the chat. Unlink deactiv
 
 ## Data
 
-- `telegram_connections`: telegram_chat_id, telegram_user_id, telegram_username, is_active, linked_at, bot_flow.
+- `telegram_connections`: telegram_chat_id, telegram_user_id, telegram_username, is_active, linked_at.
 - `telegram_link_tokens`.
 
 ## API

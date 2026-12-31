@@ -46,7 +46,6 @@ The report shows the server rollup and an unpriced count.
 ## Dependencies
 
 - US-14-03
-- US-FE-13-01
 
 ## Test notes
 

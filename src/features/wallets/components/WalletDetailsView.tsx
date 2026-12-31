@@ -40,7 +40,6 @@ import {
 } from '@/features/transactions/utils/convert-transaction';
 import { CopyableDetailRow } from '@/features/wallets/components/CopyableDetailRow';
 import { WalletPaymentDetailsSheet } from '@/features/wallets/components/WalletPaymentDetailsSheet';
-import { WalletSavingsPotsSection } from '@/features/wallets/components/WalletSavingsPotsSection';
 import {
   formatCardNumber,
   formatIban,
@@ -246,7 +245,6 @@ export function WalletDetailsView({ walletId }: WalletDetailsViewProps) {
           <DetailCard label="جمع هزینه" value={<NativeAmount value={stats.expenseTotal} currency={cur} size="sm" compact />} />
         </div>
 
-        <WalletSavingsPotsSection wallet={wallet} walletBalance={stats.balance} />
 
         <Section
           title="اطلاعات حساب"

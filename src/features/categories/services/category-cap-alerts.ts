@@ -9,7 +9,7 @@ import {
 import {
   formatCapThresholdAlertMessage,
 } from '@/features/notifications/telegram/utils/format-category-caps';
-import { TEHRAN_TIMEZONE } from '@/features/notifications/telegram/utils/format-debts-list';
+import { TEHRAN_TIMEZONE } from '@/features/notifications/utils/jalali-days';
 import {
   sendTelegramMessage,
   TelegramSendError,
@@ -162,7 +162,7 @@ export async function processCategoryCapAlertsForUser(
         await sendPushToUser(userId, {
           title: `سقف «${row.categoryName}» ${threshold >= 100 ? 'پر شد' : 'به ۸۰٪ رسید'}`,
           body: text.replace(/[🔴🟠]\s*/g, ''),
-          url: '/budget',
+          url: '/manage/categories',
           tag: `cap:${dedupKey}`,
         });
       }

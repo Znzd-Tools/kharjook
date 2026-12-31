@@ -14,22 +14,25 @@ As a user, I want a reminder on the due date and a few days before, so that I do
 
 ## Outcome
 
-At 10:00 Tehran, items due today are sent once per type the user turned on, and advance reminders once per item and offset.
+Telegram: at most one message a day, only on a day that needs it. App: one push per item on its due day and reminder days, with «پرداخت شد».
 
 ## Acceptance criteria
 
-1. Given due_today.installment on for a channel and an unpaid installment due today, when the job runs, then one notice is sent on that channel and a delivery row is stored.
-2. Given the same date, when the job runs again, then nothing is sent twice.
-3. Given due_today.check off and due_today.subscription on, when both are due today, then only the subscription notice is sent.
-4. Given reminder_days_before = {2} on a cheque, loan or subscription due in 2 days and advance on, when the job runs, then one advance reminder is sent.
-5. Given advance off, when an item is 2 days away, then no advance reminder is sent.
-6. Given an installment notice in Telegram, when it is sent, then it has a «پرداخت» button (US-15-02); an app notice has «پرداخت شد».
+1. Given an item that is overdue, due today, or on one of its reminder days, when the job runs, then one Telegram message is sent.
+2. Given none of these, when the job runs, then nothing is sent.
+3. Given the message is sent, then it lists overdue, today, and the next 3 days, each with its amount.
+4. Given a wallet cannot pay the listed items, then one line per wallet says how much it lacks.
+5. Given the last installment of a loan, then its row says «قسط آخر».
+6. Given the job runs again on the same date, then nothing is sent twice.
+7. Given Telegram fails, then the day is not marked as sent.
 
 ## Rules
 
 - Today is the Jalali date in Asia/Tehran.
-- Default reminder_days_before is {2} for new cheques, loans and subscriptions (options 1, 2, 3, 7, 14).
-- Delivery kinds: loan_reminder (Telegram), push_reminder (app). Advance keys include the item id and the offset.
+- Default reminder_days_before is {2} (options 1, 2, 3, 7, 14).
+- Wallet and shortage rules are the same code as the app: `deadlines/utils/payment-view.ts`.
+- Message text (pure, tested): `notifications/utils/payments-message.ts`.
+- Delivery kinds: loan_reminder with key `payments:<date>` (Telegram), push_reminder (app).
 
 ## Data
 
@@ -56,4 +59,4 @@ At 10:00 Tehran, items due today are sent once per type the user turned on, and 
 
 ## Test notes
 
-- Two runs on the same Tehran date insert one delivery row per item and offset.
+- Two runs on the same Tehran date send one message.

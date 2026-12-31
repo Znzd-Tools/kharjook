@@ -2,18 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { isOn, sanitizeChannels } from './notification-prefs';
 
 describe('notification prefs', () => {
-  it('defaults: due-today and advance on, expense reminder off', () => {
-    expect(isOn(null, 'due_today.check', 'telegram')).toBe(true);
-    expect(isOn({}, 'advance', 'push')).toBe(true);
-    expect(isOn({}, 'expense_reminder', 'push')).toBe(false);
+  it('defaults are on, but never on a channel the notification does not have', () => {
+    expect(isOn(null, 'payments', 'telegram')).toBe(true);
+    expect(isOn({}, 'backup', 'push')).toBe(false);
+    expect(isOn({ monthly_review: { telegram: true } }, 'monthly_review', 'telegram')).toBe(false);
   });
   it('stored values win per channel', () => {
-    const c = { 'due_today.subscription': { push: false }, expense_reminder: { telegram: true } };
-    expect(isOn(c, 'due_today.subscription', 'push')).toBe(false);
-    expect(isOn(c, 'due_today.subscription', 'telegram')).toBe(true);
-    expect(isOn(c, 'expense_reminder', 'telegram')).toBe(true);
+    const c = { payments: { push: false } };
+    expect(isOn(c, 'payments', 'push')).toBe(false);
+    expect(isOn(c, 'payments', 'telegram')).toBe(true);
   });
-  it('sanitize drops unknown keys and non-booleans', () => {
-    expect(sanitizeChannels({ advance: { telegram: false, push: 'x' }, hack: { push: true } })).toEqual({ advance: { telegram: false } });
+  it('sanitize drops removed keys, unknown keys and non-booleans', () => {
+    expect(sanitizeChannels({ payments: { telegram: false, push: 'x' }, expense_reminder: { push: true } })).toEqual({ payments: { telegram: false } });
   });
 });

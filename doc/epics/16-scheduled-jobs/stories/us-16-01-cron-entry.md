@@ -18,8 +18,8 @@ A caller with the cron secret runs the pipeline. Anyone else is forbidden.
 
 ## Acceptance criteria
 
-1. Given the cron secret, when the morning job is called, then it runs auto price refresh (+ the "prices updated" notice), then per user the due-today, advance, cap and report sends on the channels the user turned on (Telegram and/or app push).
-5. Given the cron secret, when the evening job is called, then it sends only the "record today's expenses" reminder (US-16-07).
+1. Given the cron secret, when the morning job is called, then it runs auto price refresh, then per user the payments, cap and spending sends on the channels the user turned on (Telegram and/or app push).
+5. Given the cron secret, when the evening job is called, then it refreshes prices and sends nothing.
 2. Given a missing or wrong secret, when the job is called, then the response is 403 and no message is sent.
 3. Given one user's step throws, when the job continues, then other users still run and the error is listed in the result.
 4. Given no active Telegram connection, when the job runs, then price refresh and app push sends still happen.

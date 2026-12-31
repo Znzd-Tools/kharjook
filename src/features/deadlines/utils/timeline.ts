@@ -25,6 +25,8 @@ export interface TimelineItem {
   /** Days from today; negative = overdue. */
   daysLeft: number;
   partial: boolean;
+  /** Installments: unpaid ones of this loan from this one on (1 = the last). */
+  installmentsLeft: number | null;
 }
 
 type InstallmentWithLoan = LoanInstallment & {
@@ -55,29 +57,6 @@ export function bucketFor(due: string, today: JalaaliDate): TimelineBucket {
   return 'later';
 }
 
-/**
- * Money due in the current Jalali month (paid-later overdue items of this month
- * included), and overdue money from earlier months, kept apart. Items in an asset
- * (quantities, not money) are skipped. `toToman` converts one item.
- */
-export function monthDueTotals(
-  items: Pick<TimelineItem, 'due' | 'amount' | 'currency' | 'assetId'>[],
-  today: JalaaliDate,
-  toToman: (amount: number, currency: Currency) => number
-): { thisMonth: number; overduePrior: number } {
-  const monthStart = `${today.jy}/${String(today.jm).padStart(2, '0')}/01`;
-  const monthEnd = `${today.jy}/${String(today.jm).padStart(2, '0')}/31`;
-  let thisMonth = 0;
-  let overduePrior = 0;
-  for (const i of items) {
-    if (i.assetId) continue;
-    const toman = toToman(i.amount, i.currency);
-    if (i.due >= monthStart && i.due <= monthEnd) thisMonth += toman;
-    else if (i.due < monthStart) overduePrior += toman;
-  }
-  return { thisMonth, overduePrior };
-}
-
 export function buildTimeline(
   input: { checks: Check[]; installments: InstallmentWithLoan[]; subscriptions: Subscription[] },
   today: JalaaliDate
@@ -90,8 +69,12 @@ export function buildTimeline(
     items.push({
       key: `check:${c.id}`, kind: 'check', id: c.id, title: c.title, due: c.due_date_string,
       amount: Number(c.amount), currency: c.currency, assetId: null, walletId: c.wallet_id,
-      bucket: bucketFor(c.due_date_string, today), daysLeft: daysBetween(t, c.due_date_string, today), partial: false,
+      bucket: bucketFor(c.due_date_string, today), daysLeft: daysBetween(t, c.due_date_string, today), partial: false, installmentsLeft: null,
     });
+  }
+  const open = new Map<string, string[]>();
+  for (const i of input.installments) {
+    if (!i.is_paid && installmentRemainingAmount(i) > 0) open.set(i.loan_id, [...(open.get(i.loan_id) ?? []), i.due_date_string]);
   }
   for (const i of input.installments) {
     if (i.is_paid) continue;
@@ -102,6 +85,7 @@ export function buildTimeline(
       due: i.due_date_string, amount: remaining, currency: i.loanCurrency ?? 'IRT', assetId: i.loanAssetId ?? null,
       walletId: i.loanWalletId ?? null, bucket: bucketFor(i.due_date_string, today),
       daysLeft: daysBetween(t, i.due_date_string, today), partial: Number(i.paid_amount) > 0,
+      installmentsLeft: open.get(i.loan_id)!.filter((due) => due >= i.due_date_string).length,
     });
   }
   for (const s of input.subscriptions) {
@@ -109,18 +93,11 @@ export function buildTimeline(
     items.push({
       key: `subscription:${s.id}`, kind: 'subscription', id: s.id, title: s.platform, due: s.next_due_date_string,
       amount: Number(s.amount), currency: s.currency, assetId: null, walletId: s.wallet_id,
-      bucket: bucketFor(s.next_due_date_string, today), daysLeft: daysBetween(t, s.next_due_date_string, today), partial: false,
+      bucket: bucketFor(s.next_due_date_string, today), daysLeft: daysBetween(t, s.next_due_date_string, today), partial: false, installmentsLeft: null,
     });
   }
   return items.sort((a, b) => a.due.localeCompare(b.due) || a.key.localeCompare(b.key));
 }
-
-export const BUCKET_LABEL: Record<TimelineBucket, string> = {
-  overdue: 'گذشته از سررسید',
-  week: '۷ روز آینده',
-  month: 'بقیه این ماه',
-  later: 'بعداً',
-};
 
 export function daysLeftLabel(days: number): string {
   if (days === 0) return 'امروز';

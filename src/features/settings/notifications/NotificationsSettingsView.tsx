@@ -10,13 +10,10 @@ import {
   Avatar,
   Banner,
   Button,
-  Checkbox,
   Disclosure,
-  Field,
   List,
   ListRow,
   Section,
-  SegmentedControl,
   Sheet,
   Skeleton,
   Switch,
@@ -25,25 +22,16 @@ import {
   toast,
   useConfirm,
 } from '@/design-system';
-import { AlertTriangle, Bell, CalendarDays, Coins, FileText, Landmark, Percent, Target, TrendingUp, Zap } from '@/design-system/icons';
+import { AlertTriangle, Bell, CalendarDays, FileText, Percent, TrendingUp } from '@/design-system/icons';
 import { useSafeBack } from '@/shared/hooks/use-safe-back';
-import type { NotifChannel, NotifKey } from '@/features/notifications/utils/notification-prefs';
+import { NOTIF_DEFAULTS, type NotifChannel, type NotifKey } from '@/features/notifications/utils/notification-prefs';
 import { useDevicePush } from './use-device-push';
 
 type Matrix = Record<NotifKey, Record<NotifChannel, boolean>>;
-interface Report {
-  report_interval: 'daily' | 'weekly';
-  report_day_of_week: number;
-  show_cashflow_irt: boolean;
-  show_cashflow_usd: boolean;
-  show_portfolio_irt: boolean;
-  show_portfolio_usd: boolean;
-}
 interface Data {
   channels: Matrix;
   telegram: { connected: boolean; username: string | null };
   push: { configured: boolean };
-  report: Report;
 }
 
 type Tone = 'peach' | 'sky' | 'lemon' | 'lilac' | 'mint' | 'rose';
@@ -54,55 +42,20 @@ interface Item {
   about: string;
   icon: ReactNode;
   tone: Tone;
-  /** Long text: Telegram only. */
-  telegramOnly?: boolean;
 }
 
-const GROUPS: { title: string; items: Item[] }[] = [
-  {
-    title: 'سررسیدها',
-    items: [
-      { key: 'due_today.check', title: 'چک امروز', when: '۱۰:۰۰', about: 'روز سررسید هر چک، با دکمه «پرداخت شد».', icon: <FileText />, tone: 'peach' },
-      { key: 'due_today.installment', title: 'قسط امروز', when: '۱۰:۰۰', about: 'روز سررسید هر قسط، با دکمه «پرداخت شد».', icon: <Landmark />, tone: 'sky' },
-      { key: 'due_today.subscription', title: 'اشتراک امروز', when: '۱۰:۰۰', about: 'روز تمدید هر اشتراک.', icon: <Zap />, tone: 'lemon' },
-      {
-        key: 'advance',
-        title: 'یادآوری قبل از سررسید',
-        when: '۱۰:۰۰',
-        about: 'چند روز قبل از سررسید چک، قسط و اشتراک. تعداد روزها در فرم هر مورد است (پیش‌فرض ۲ روز).',
-        icon: <CalendarDays />,
-        tone: 'lilac',
-      },
-    ],
-  },
-  {
-    title: 'هزینه‌ها',
-    items: [
-      { key: 'spend_anomaly', title: 'خرج غیرعادی', when: '۱۰:۰۰', about: 'وقتی خرج یک دسته اصلی در ۷ روز گذشته حداقل ۲ برابر هفته‌ی معمولش (میانگین ۸ هفته قبل) باشد. بدون تنظیم، از سابقه‌ی خودت. هر دسته حداکثر هفته‌ای یک بار.', icon: <AlertTriangle />, tone: 'rose' },
-      { key: 'cap_alert', title: 'سقف ماهانه دسته‌ها', when: '۱۰:۰۰', about: 'وقتی هزینه یک دسته به ۸۰٪ و ۱۰۰٪ سقف ماهانه برسد.', icon: <Percent />, tone: 'peach' },
-      { key: 'expense_reminder', title: 'یادآور ثبت هزینه‌ها', when: '۲۳:۰۰', about: 'هر شب تعداد و جمع هزینه‌های امروز، تا چیزی جا نماند.', icon: <Bell />, tone: 'mint' },
-    ],
-  },
-  {
-    title: 'گزارش و قیمت',
-    items: [
-      { key: 'sell_target', title: 'هدف فروش و حد ضرر', when: '۱۰:۰۰ و ۲۳:۰۰', about: 'وقتی یک دارایی به هدف فروش دلاری یا حد ضرر دلاری‌ات برسد. فقط یک بار، تا قیمت دوباره ۳٪ دور شود.', icon: <Target />, tone: 'mint' },
-      { key: 'monthly_review', title: 'گزارش ماه', when: 'اول هر ماه ۱۰:۰۰', about: 'ثروتت به دلار در ماه قبل، خرج ماه در مقایسه با ماه قبلش، بهترین و بدترین دارایی، و چند فکت جالب: بزرگ‌ترین خرج، گران‌ترین روز، پرتکرارترین خرج، روزهای بدون خرج و خرج ماه به گرم طلا.', icon: <TrendingUp />, tone: 'lilac' },
-      { key: 'backup', title: 'پشتیبان هفتگی', when: 'جمعه ۱۰:۰۰', about: 'فایل کامل همه‌ی داده‌هایت هر جمعه در تلگرام. اگر چیزی خراب یا پاک شد، داده‌ها دست خودت است.', icon: <FileText />, tone: 'mint', telegramOnly: true },
-      { key: 'report', title: 'خلاصه صبح', when: '۱۰:۰۰', about: 'یک پیام کوتاه: ارزش دارایی و تغییر دلاری‌اش، هزینه دیروز، جمع این ماه، سررسیدهای ۷ روز آینده و به‌روزرسانی قیمت‌ها. در حالت هفتگی، گزارش کامل هفته.', icon: <Coins />, tone: 'sky' },
-    ],
-  },
+const ITEMS: Item[] = [
+  { key: 'payments', title: 'پرداخت‌ها', when: 'هر روزی که لازم باشد، ۱۰:۰۰', about: 'امروز، عقب‌افتاده و ۳ روز بعد، با کسری کیف پول و «قسط آخر». روزهای یادآوری در فرم هر قسط، چک و اشتراک است.', icon: <CalendarDays />, tone: 'sky' },
+  { key: 'spend_anomaly', title: 'خرج غیرعادی', when: 'حداکثر هفته‌ای یک بار برای هر دسته', about: 'خرج ۷ روز گذشتهٔ یک دسته، دست‌کم ۲ برابر هفتهٔ معمولش.', icon: <AlertTriangle />, tone: 'rose' },
+  { key: 'cap_alert', title: 'سقف دسته‌ها', when: 'در ۸۰٪ و ۱۰۰٪ سقف', about: 'وقتی خرج ماه یک دسته به سقفش نزدیک شود یا رد شود.', icon: <Percent />, tone: 'peach' },
+  { key: 'backup', title: 'پشتیبان هفتگی', when: 'جمعه ۱۰:۰۰', about: 'فایل کامل داده‌هایت در تلگرام.', icon: <FileText />, tone: 'mint' },
+  { key: 'monthly_review', title: 'گزارش ماه', when: 'اول هر ماه ۱۰:۰۰', about: 'ثروت و خرج ماه قبل به دلار، فقط در اپ.', icon: <TrendingUp />, tone: 'lilac' },
 ];
 
-const WEEKDAYS = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'];
-
-function summary(m: Record<NotifChannel, boolean>, telegramOnly?: boolean): string {
-  const t = m.telegram;
-  const p = !telegramOnly && m.push;
-  if (t && p) return 'تلگرام و اپ';
-  if (t) return 'تلگرام';
-  if (p) return 'اپ';
-  return 'خاموش';
+function summary(m: Record<NotifChannel, boolean>): string {
+  if (m.telegram && m.push) return 'تلگرام و اپ';
+  if (m.telegram) return 'تلگرام';
+  return m.push ? 'اپ' : 'خاموش';
 }
 
 export function NotificationsSettingsView() {
@@ -128,7 +81,7 @@ export function NotificationsSettingsView() {
     };
   }, []);
 
-  const save = async (body: { channels?: Partial<Record<NotifKey, Partial<Record<NotifChannel, boolean>>>>; report?: Partial<Report> }, optimistic: Data) => {
+  const save = async (body: { channels?: Partial<Record<NotifKey, Partial<Record<NotifChannel, boolean>>>> }, optimistic: Data) => {
     const prev = data;
     setData(optimistic);
     const res = await fetch('/api/notifications/channels', {
@@ -144,7 +97,6 @@ export function NotificationsSettingsView() {
 
   const setChannel = (key: NotifKey, ch: NotifChannel, on: boolean) =>
     data && void save({ channels: { [key]: { [ch]: on } } }, { ...data, channels: { ...data.channels, [key]: { ...data.channels[key], [ch]: on } } });
-  const setReport = (patch: Partial<Report>) => data && void save({ report: patch }, { ...data, report: { ...data.report, ...patch } });
 
   const connectTelegram = async () => {
     setTgBusy(true);
@@ -246,28 +198,25 @@ export function NotificationsSettingsView() {
           )}
         </Section>
 
-        {!data
-          ? null
-          : GROUPS.map((g) => (
-              <Section key={g.title} title={g.title}>
-                <List>
-                  {g.items.map((it) => {
-                    const m = data.channels[it.key];
-                    const s = summary(m, it.telegramOnly);
-                    return (
-                      <ListRow
-                        key={it.key}
-                        onClick={() => setOpen(it)}
-                        leading={<Avatar tone={it.tone} fallback={it.icon} />}
-                        title={it.title}
-                        subtitle={it.when}
-                        trailing={<span className={s === 'خاموش' ? 'text-caption text-fg-subtle' : 'text-caption font-semibold text-accent-ink'}>{s}</span>}
-                      />
-                    );
-                  })}
-                </List>
-              </Section>
-            ))}
+        {data && (
+          <Section title="چه خبری بدهم؟">
+            <List>
+              {ITEMS.map((it) => {
+                const s = summary(data.channels[it.key]);
+                return (
+                  <ListRow
+                    key={it.key}
+                    onClick={() => setOpen(it)}
+                    leading={<Avatar tone={it.tone} fallback={it.icon} />}
+                    title={it.title}
+                    subtitle={it.when}
+                    trailing={<span className={s === 'خاموش' ? 'text-caption text-fg-subtle' : 'text-caption font-semibold text-accent-ink'}>{s}</span>}
+                  />
+                );
+              })}
+            </List>
+          </Section>
+        )}
       </div>
 
       <Sheet open={open !== null} onOpenChange={(o) => !o && setOpen(null)} title={open?.title ?? ''}>
@@ -277,13 +226,15 @@ export function NotificationsSettingsView() {
               {open.about}
             </Text>
             <div className="space-y-3 rounded-card bg-sunken p-4">
-              <Switch
-                label="تلگرام"
-                description={data.telegram.connected ? undefined : 'تلگرام وصل نیست؛ از «کانال‌ها» وصلش کن.'}
-                checked={data.channels[open.key].telegram}
-                onCheckedChange={(on) => setChannel(open.key, 'telegram', on)}
-              />
-              {!open.telegramOnly && (
+              {NOTIF_DEFAULTS[open.key].telegram !== undefined && (
+                <Switch
+                  label="تلگرام"
+                  description={data.telegram.connected ? undefined : 'تلگرام وصل نیست؛ از «کانال‌ها» وصلش کن.'}
+                  checked={data.channels[open.key].telegram}
+                  onCheckedChange={(on) => setChannel(open.key, 'telegram', on)}
+                />
+              )}
+              {NOTIF_DEFAULTS[open.key].push !== undefined && (
                 <Switch
                   label="اپ"
                   description={device.state === 'on' ? undefined : 'روی دستگاه‌هایی می‌آید که «اپ روی این دستگاه» در آن‌ها روشن است.'}
@@ -292,40 +243,6 @@ export function NotificationsSettingsView() {
                 />
               )}
             </div>
-            {open.key === 'report' && (
-              <div className="space-y-4">
-                <Field label="هر چند وقت">
-                  <SegmentedControl
-                    aria-label="بازه گزارش"
-                    value={data.report.report_interval}
-                    onValueChange={(v) => setReport({ report_interval: v as Report['report_interval'] })}
-                    options={[
-                      { value: 'daily', label: 'روزانه' },
-                      { value: 'weekly', label: 'هفتگی' },
-                    ]}
-                  />
-                </Field>
-                {data.report.report_interval === 'weekly' && (
-                  <Field label="روز هفته">
-                    <SegmentedControl
-                      aria-label="روز گزارش هفتگی"
-                      size="sm"
-                      value={String(data.report.report_day_of_week)}
-                      onValueChange={(v) => setReport({ report_day_of_week: Number(v) })}
-                      options={WEEKDAYS.map((d, i) => ({ value: String(i), label: d.slice(0, 1) }))}
-                    />
-                  </Field>
-                )}
-                <Field label="محتوای گزارش">
-                  <div className="space-y-2">
-                    <Checkbox label="درآمد و هزینه (تومان)" checked={data.report.show_cashflow_irt} onCheckedChange={(on) => setReport({ show_cashflow_irt: on })} />
-                    <Checkbox label="درآمد و هزینه (دلار)" checked={data.report.show_cashflow_usd} onCheckedChange={(on) => setReport({ show_cashflow_usd: on })} />
-                    <Checkbox label="ارزش سبد (تومان)" checked={data.report.show_portfolio_irt} onCheckedChange={(on) => setReport({ show_portfolio_irt: on })} />
-                    <Checkbox label="ارزش سبد (دلار)" checked={data.report.show_portfolio_usd} onCheckedChange={(on) => setReport({ show_portfolio_usd: on })} />
-                  </div>
-                </Field>
-              </div>
-            )}
           </div>
         )}
       </Sheet>

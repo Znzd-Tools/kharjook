@@ -2,9 +2,10 @@
 
 import { recordRateHistory } from '@/shared/utils/rate-history-store';
 import { useEffect, useMemo, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { AmountField, Banner, Button, Disclosure, EmptyState, Field, IconButton, Input, Section, Text } from '@/design-system';
-import { RefreshCw, TrendingUp } from '@/design-system/icons';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { Amount, AmountField, Avatar, Banner, Button, Disclosure, EmptyState, Field, IconButton, Input, List, ListRow, Section, Text } from '@/design-system';
+import { Coins, Pencil, RefreshCw, TrendingUp } from '@/design-system/icons';
 import { formatCanonicalNumberDisplay, parseFormattedNumberToCanonical } from '@/shared/utils/format-number-input';
 import { useToast } from '@/shared/components/Toast';
 import { supabase } from '@/shared/lib/supabase/client';
@@ -56,7 +57,6 @@ const buildOtherRatesLocal = (
 };
 
 export function DailyPricesView() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const toast = useToast();
   const { user } = useAuth();
@@ -71,6 +71,7 @@ export function DailyPricesView() {
     priceSourceSettings,
     priceSourceCatalog,
     dailyPrices,
+    refreshAll,
   } = useData();
   const { usdRate } = useUI();
 
@@ -83,6 +84,9 @@ export function DailyPricesView() {
   const [advancedOpen, setAdvancedOpen] = useState(
     () => searchParams.get('advanced') === '1'
   );
+
+  // Look first, edit on demand: a price should never change by a stray tap.
+  const [editing, setEditing] = useState(() => advancedOpen || searchParams.get('edit') === '1');
 
   const boundSlugs = useMemo(
     () =>
@@ -431,7 +435,7 @@ export function DailyPricesView() {
       }
 
       toast.success('قیمت‌ها و نرخ‌ها ذخیره شد.');
-      router.back();
+      setEditing(false);
     } catch (error) {
       toast.error('خطا در ذخیره.');
       console.error(error);
@@ -440,16 +444,74 @@ export function DailyPricesView() {
     }
   };
 
+  const refreshNow = async () => {
+    setIsRefreshingProviders(true);
+    const complete = await refreshAll();
+    setIsRefreshingProviders(false);
+    if (complete) toast.success('قیمت‌ها به‌روز شد');
+    else toast.info('بعضی قیمت‌ها نرسید');
+  };
+
+  if (!editing) {
+    return (
+      <div className="space-y-5 px-(--ds-gutter) pt-1 pb-8">
+        <div className="flex gap-2">
+          <Button className="flex-1" variant="soft" startIcon={<RefreshCw />} loading={isRefreshingProviders} onClick={() => void refreshNow()}>
+            به‌روزرسانی
+          </Button>
+          <Button className="flex-1" variant="secondary" startIcon={<Pencil />} onClick={() => setEditing(true)}>
+            ویرایش
+          </Button>
+        </div>
+        {refreshableAssets.length > 0 && !autoPriceHealth.isHealthy && (
+          <Banner tone="warning">قیمت خودکار {autoPriceHealth.missingTodayCount.toLocaleString('fa-IR')} دارایی امروز نرسید.</Banner>
+        )}
+        <Section title="نرخ ارز">
+          <List>
+            {(['USD', ...otherCurrencies] as RateCurrency[]).map((c) => {
+              const rate = Number(currencyRates.find((r) => r.currency === c)?.toman_per_unit) || 0;
+              return (
+                <ListRow
+                  key={c}
+                  size="sm"
+                  leading={<Avatar size="sm" tone="mint" fallback={CURRENCY_META[c].symbol} />}
+                  title={CURRENCY_META[c].label}
+                  trailing={rate > 0 ? <Amount value={rate} size="sm" /> : <span className="text-warning-ink">ثبت نشده</span>}
+                />
+              );
+            })}
+          </List>
+        </Section>
+        <Section title="دارایی‌ها">
+          {visibleAssets.length === 0 ? (
+            <div className="rounded-card bg-panel">
+              <EmptyState compact icon={<TrendingUp />} title="دارایی با موجودی نداری" />
+            </div>
+          ) : (
+            <List>
+              {visibleAssets.map((a) => {
+                const usd = Number(a.price_usd) || 0;
+                return (
+                  <ListRow
+                    key={a.id}
+                    render={<Link href={`/assets/${a.id}`} />}
+                    chevron={false}
+                    leading={<Avatar size="sm" src={a.icon_url} name={a.name} fallback={<Coins />} tone="lemon" />}
+                    title={a.name}
+                    trailing={Number(a.price_toman) > 0 ? <Amount value={Number(a.price_toman)} size="sm" compact /> : <span className="text-warning-ink">ثبت نشده</span>}
+                    trailingSubtitle={usd > 0 ? <Amount value={usd} currency="USD" size="xs" tone="muted" fractionDigits={usd < 1 ? 4 : 2} /> : undefined}
+                  />
+                );
+              })}
+            </List>
+          )}
+        </Section>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5 px-(--ds-gutter) pt-1 pb-32">
-      {refreshableAssets.length > 0 && (
-        <Banner tone={autoPriceHealth.isHealthy ? 'positive' : 'warning'}>
-          {autoPriceHealth.isHealthy
-            ? `قیمت خودکار ${autoPriceHealth.syncedTodayCount.toLocaleString('fa-IR')} دارایی امروز رسید (هر روز حدود ۰۹:۰۰).`
-            : `قیمت خودکار ${autoPriceHealth.missingTodayCount.toLocaleString('fa-IR')} از ${autoPriceHealth.autoAssetCount.toLocaleString('fa-IR')} دارایی امروز نرسید. دکمه بروزرسانی را بزن یا منبع قیمت را بررسی کن.`}
-        </Banner>
-      )}
-
       <Section
         title="نرخ ارزها"
         action={
@@ -480,9 +542,6 @@ export function DailyPricesView() {
               </Field>
             );
           })}
-          <Text variant="caption" tone="subtle">
-            قیمت زنده با دکمه‌ی بروزرسانی یا کشیدن صفحه‌ی خانه به پایین می‌رسد.
-          </Text>
         </div>
       </Section>
 
@@ -538,7 +597,7 @@ export function DailyPricesView() {
         </Disclosure>
       </div>
 
-      <div className="fixed inset-x-0 bottom-[calc(var(--ds-tabbar-height)+env(safe-area-inset-bottom,0px))] z-30 mx-auto max-w-(--ds-max-width) bg-canvas/90 px-(--ds-gutter) pt-3 pb-3 backdrop-blur-md">
+      <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-(--ds-max-width) bg-canvas/90 px-(--ds-gutter) pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] backdrop-blur-md">
         <Button size="lg" fullWidth loading={isSaving} onClick={handleSavePrices}>
           ذخیره
         </Button>

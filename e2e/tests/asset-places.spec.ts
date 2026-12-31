@@ -2,9 +2,9 @@ import { dbRows, expect, open, setRows, test } from './fixtures';
 
 type H = { asset_id: string; place_id: string; quantity: number };
 
-test('home shows the unplaced part; assigning it puts it in the place (no transaction)', async ({ page }) => {
+test('assets tab shows the unplaced part; assigning it puts it in the place (no transaction)', async ({ page }) => {
   const txBefore = (await dbRows<{ id: string }>('transactions')).length;
-  await open(page, '/');
+  await open(page, '/assets');
   // Mock: 300 دلار, 200 in نوبیتکس → 100 unplaced (other assets have no place at all).
   const row = page.getByRole('button', { name: /^(100|۱۰۰) دلار دلار محلش مشخص نیست/ });
   await expect(row).toBeVisible();
@@ -19,6 +19,8 @@ test('home shows the unplaced part; assigning it puts it in the place (no transa
 
 test('asset page lists places and the unplaced part; places page shows what is in each place', async ({ page }) => {
   await open(page, '/assets/usd');
+  await page.getByRole('button', { name: 'گزینه‌های بیشتر' }).click();
+  await page.getByRole('menuitem', { name: 'محل نگهداری' }).click();
   const section = page.getByRole('region', { name: 'محل نگهداری' }).or(page.locator('section', { hasText: 'محل نگهداری' })).first();
   await expect(section).toContainText('نوبیتکس');
   await expect(section).toContainText('بدون محل');
