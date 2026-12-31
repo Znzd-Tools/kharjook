@@ -2,6 +2,7 @@
  * MCP read tools. Pure over a loaded Book, using the same functions as the
  * app screens, so Claude sees exactly the numbers the app shows.
  */
+import { cashKind } from '@/shared/utils/cash-kind';
 import { calculateAssetStats } from '@/shared/utils/calculate-asset-stats';
 import { calculatePersonBalance } from '@/shared/utils/calculate-person-balance';
 import { personCurrency } from '@/shared/utils/person-currency';
@@ -196,22 +197,31 @@ export function listTransactions(
 
 export function getCashflow(book: Book, from: string, to: string) {
   let income = 0;
+  let borrowed = 0;
+  let repaid = 0;
   let expense = 0;
   let unpriced = 0;
   const byCat = new Map<string, { kind: 'income' | 'expense'; toman: number }>();
   const name = (id: string | null) => book.categories.find((c) => c.id === id)?.name ?? 'بدون دسته';
   for (const t of book.transactions) {
     const d = norm(t.date_string);
-    if (d < from || d > to || (t.type !== 'INCOME' && t.type !== 'EXPENSE')) continue;
+    if (d < from || d > to) continue;
+    const kind = cashKind(t);
+    if (!kind) continue;
     const v = Number(t.amount_toman_at_time);
     if (!Number.isFinite(v) || t.amount_toman_at_time == null) {
       unpriced++;
       continue;
     }
-    if (t.type === 'INCOME') income += v;
+    if (kind === 'loan') {
+      if (t.type === 'INCOME') borrowed += v;
+      else repaid += v;
+      continue;
+    }
+    if (kind === 'income') income += v;
     else expense += v;
     const k = `${t.type}|${name(t.category_id)}`;
-    const cur = byCat.get(k) ?? { kind: t.type === 'INCOME' ? 'income' : 'expense', toman: 0 };
+    const cur = byCat.get(k) ?? { kind, toman: 0 };
     cur.toman += v;
     byCat.set(k, cur);
   }
@@ -221,6 +231,9 @@ export function getCashflow(book: Book, from: string, to: string) {
     income_toman: r0(income),
     expense_toman: r0(expense),
     net_toman: r0(income - expense),
+    // Not part of income/expense.
+    loans_received_toman: r0(borrowed),
+    loans_repaid_toman: r0(repaid),
     savings_rate_percent: income > 0 ? r2(((income - expense) / income) * 100) : null,
     by_category: [...byCat.entries()].map(([k, v]) => ({ category: k.split('|')[1], kind: v.kind, toman: r0(v.toman) })).sort((a, b) => b.toman - a.toman),
     rows_without_toman_value: unpriced,

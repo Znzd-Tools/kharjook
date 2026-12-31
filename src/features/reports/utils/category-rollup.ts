@@ -26,6 +26,7 @@
  * nothing silently disappears.
  */
 
+import { cashKind } from '@/shared/utils/cash-kind';
 import type {
   Category,
   CategoryKind,
@@ -149,10 +150,9 @@ export function rollupCategories(input: RollupInput): RollupResult {
   let uncategorizedTotal = 0;
   let uncategorizedCount = 0;
   let unpricedCount = 0;
-  const targetType = kind === 'income' ? 'INCOME' : 'EXPENSE';
 
   for (const tx of transactions) {
-    if (tx.type !== targetType) continue;
+    if (cashKind(tx) !== kind) continue;
     if (!isInPeriod(tx.date_string, period)) continue;
     if (tag && !(tx.tags ?? []).includes(tag)) continue;
 
@@ -275,10 +275,9 @@ export function rollupCategories(input: RollupInput): RollupResult {
  */
 export function dailyCashflow(input: Omit<RollupInput, 'categories' | 'wallets'>): Map<string, number> {
   const { transactions, period, kind, walletId, currencyMode, tag } = input;
-  const targetType = kind === 'income' ? 'INCOME' : 'EXPENSE';
   const out = new Map<string, number>();
   for (const tx of transactions) {
-    if (tx.type !== targetType) continue;
+    if (cashKind(tx) !== kind) continue;
     if (!isInPeriod(tx.date_string, period)) continue;
     if (tag && !(tx.tags ?? []).includes(tag)) continue;
     const { value, walletId: txWalletId, isAsset } = txCashflow(tx, kind, currencyMode);

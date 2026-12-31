@@ -341,6 +341,7 @@ export function LoanFormView({ loanId }: { loanId?: string }) {
           const txPayload = {
             user_id: user.id,
             type: 'INCOME',
+            is_loan_flow: true,
             date_string: form.loanStartDate,
             note: `وام: ${form.title.trim()}`,
             tags: normalizeTags(form.tags),
@@ -372,6 +373,7 @@ export function LoanFormView({ loanId }: { loanId?: string }) {
             const txPayload = {
               user_id: user.id,
               type: 'INCOME',
+            is_loan_flow: true,
               date_string: form.loanStartDate,
               note: `وام: ${form.title.trim()}`,
             tags: normalizeTags(form.tags),

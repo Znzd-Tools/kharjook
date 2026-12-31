@@ -1,3 +1,4 @@
+import { resolvePaidDate } from '@/features/deadlines/utils/paid-date';
 import { createSupabaseAdminClient } from '@/shared/lib/supabase/admin';
 import { TEHRAN_TIMEZONE } from '@/features/notifications/telegram/utils/format-debts-list';
 import { formatJalaali, todayJalaaliInTimezone } from '@/shared/utils/jalali';
@@ -13,7 +14,14 @@ export async function settleCheck(input: {
   userId: string;
   checkId: string;
   walletId: string;
+  /** Day it was really paid (Jalali); default today. */
+  paidDateString?: string;
 }): Promise<SettleCheckResult> {
+  const today = formatJalaali(todayJalaaliInTimezone(TEHRAN_TIMEZONE));
+  const paidDate = resolvePaidDate(input.paidDateString, today);
+  if (!paidDate) {
+    return { ok: false, error: 'تاریخ پرداخت نامعتبر است؛ امروز یا روزی قبل از امروز را انتخاب کن.', code: 'invalid' };
+  }
   const admin = createSupabaseAdminClient();
 
   const { data: checkRow } = await admin
@@ -70,20 +78,20 @@ export async function settleCheck(input: {
   if (check.bank_name) noteParts.push(check.bank_name);
   if (check.check_number) noteParts.push(`#${check.check_number}`);
 
-  // USD snapshot at the rate of the row's date (the due date), from the
+  // USD snapshot at the rate of the row's date (the paid day), from the
   // stored history; falls back to the current rate.
   const snapUsdRate = await serverUsdRateOn(
     admin,
     input.userId,
-    check.due_date_string,
-    formatJalaali(todayJalaaliInTimezone(TEHRAN_TIMEZONE)),
+    paidDate,
+    today,
     Number(usdRate)
   );
 
   const txPayload: Record<string, unknown> = {
     user_id: input.userId,
     type: 'EXPENSE',
-    date_string: check.due_date_string,
+    date_string: paidDate,
     note: noteParts.join(' · '),
     source_wallet_id: wallet.id,
     source_asset_id: null,

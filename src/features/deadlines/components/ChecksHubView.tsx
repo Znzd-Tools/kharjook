@@ -1,6 +1,5 @@
 'use client';
 
-import { useRateHistories, usdRateOn } from '@/features/rates/hooks/use-rate-histories';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -9,6 +8,7 @@ import {
   Avatar,
   Badge,
   Button,
+  DateField,
   EmptyState,
   Field,
   IconButton,
@@ -22,13 +22,13 @@ import {
   useConfirm,
 } from '@/design-system';
 import { FileText, MoreHorizontal, Plus } from '@/design-system/icons';
+import { postSettle } from '@/features/deadlines/utils/post-settle';
 import { DeadlineAmount } from '@/features/deadlines/v2/DeadlineAmount';
 import { useSafeBack } from '@/shared/hooks/use-safe-back';
-import { useAuth, useData, useUI } from '@/features/portfolio/PortfolioProvider';
+import { useAuth, useData } from '@/features/portfolio/PortfolioProvider';
 import { supabase } from '@/shared/lib/supabase/client';
-import type { Check, CheckStatus, Transaction } from '@/shared/types/domain';
+import type { Check, CheckStatus } from '@/shared/types/domain';
 import { formatJalaali, formatJalaaliHuman, parseJalaali, todayJalaali } from '@/shared/utils/jalali';
-import { tomanPerUnit } from '@/shared/utils/currency-conversion';
 import { daysBetweenJalaali } from '@/features/notifications/utils/jalali-days';
 
 /** payable: cheques to pay · guarantee: security only · closed: finished (behind a button). */
@@ -51,15 +51,14 @@ export function ChecksHubView() {
   const goBack = useSafeBack('/deadlines');
   const [menuFor, setMenuFor] = useState<Check | null>(null);
   const { user } = useAuth();
-  const { wallets, categories, currencyRates, setTransactions } = useData();
-  const { usdRate } = useUI();
-  const rateHistories = useRateHistories();
+  const { wallets, categories, refresh: refreshData } = useData();
 
   const [checks, setChecks] = useState<Check[]>([]);
   const [filter, setFilter] = useState<FilterKey>('payable');
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [settlementTarget, setSettlementTarget] = useState<Check | null>(null);
+  const [paidDate, setPaidDate] = useState(() => formatJalaali(todayJalaali()));
   const [settlementWalletId, setSettlementWalletId] = useState<string | null>(null);
 
   const todayStr = useMemo(() => formatJalaali(todayJalaali()), []);
@@ -111,6 +110,7 @@ export function ChecksHubView() {
 
   const openSettle = (check: Check) => {
     setSettlementTarget(check);
+    setPaidDate(todayStr);
     setSettlementWalletId(check.wallet_id ?? wallets[0]?.id ?? null);
   };
 
@@ -120,98 +120,17 @@ export function ChecksHubView() {
   };
 
   const handleSettle = async () => {
-    if (!settlementTarget || !settlementWalletId || !user) {
-      toast.error('کیف پول پرداخت را انتخاب کن.');
-      return;
-    }
-    const wallet = wallets.find((w) => w.id === settlementWalletId);
-    if (!wallet) {
-      toast.error('اطلاعات پرداخت نامعتبر است.');
-      return;
-    }
-
-    const checkRate = tomanPerUnit(settlementTarget.currency, currencyRates);
-    const payRate = tomanPerUnit(wallet.currency, currencyRates);
-    if (checkRate <= 0 || payRate <= 0 || usdRate <= 0) {
-      toast.error('نرخ تبدیل برای تسویه در دسترس نیست.');
-      return;
-    }
-
-    const payAmount = (settlementTarget.amount * checkRate) / payRate;
-
-    // USD snapshot at the rate of the row's date (due date), not today's.
-    const snapUsdRate = usdRateOn(rateHistories, settlementTarget.due_date_string, todayStr, usdRate);
-    if (!Number.isFinite(payAmount) || payAmount <= 0) {
-      toast.error('مبلغ تسویه نامعتبر است.');
-      return;
-    }
-
-    const noteParts = [settlementTarget.title];
-    if (settlementTarget.bank_name) noteParts.push(settlementTarget.bank_name);
-    if (settlementTarget.check_number) noteParts.push(`#${settlementTarget.check_number}`);
-
-    const txPayload: Record<string, unknown> = {
-      user_id: user.id,
-      type: 'EXPENSE',
-      date_string: settlementTarget.due_date_string,
-      note: noteParts.join(' · '),
-      source_wallet_id: wallet.id,
-      source_asset_id: null,
-      target_wallet_id: null,
-      target_asset_id: null,
-      source_amount: payAmount,
-      target_amount: null,
-      category_id: settlementTarget.category_id,
-      tags: settlementTarget.tags ?? [],
-      asset_id: null,
-      amount: null,
-      price_toman: wallet.currency === 'IRT' ? null : payRate,
-      usd_rate: wallet.currency === 'IRT' ? null : snapUsdRate,
-      amount_toman_at_time: payAmount * payRate,
-      amount_usd_at_time: (payAmount * payRate) / snapUsdRate,
-    };
-
+    if (!settlementTarget || !settlementWalletId) return;
     setIsSubmitting(true);
-    try {
-      const { data: txData, error: txErr } = await supabase
-        .from('transactions')
-        .insert(txPayload)
-        .select()
-        .single();
-      if (txErr) throw txErr;
-      const createdTx = txData as Transaction;
-
-      const { data: checkRows, error: checkErr } = await supabase
-        .from('checks')
-        .update({
-          status: 'cleared',
-          cleared_at: new Date().toISOString(),
-          paid_transaction_id: createdTx.id,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', settlementTarget.id)
-        .eq('status', 'pending')
-        .select('id');
-      if (checkErr || !checkRows || checkRows.length === 0) {
-        // Roll back: the check was not marked, so the expense must not stay.
-        await supabase.from('transactions').delete().eq('id', createdTx.id);
-        if (checkErr) throw checkErr;
-        toast.error('این چک قبلاً تسویه شده.');
-        closeSettle();
-        await refresh();
-        return;
-      }
-
-      setTransactions((prev) => [createdTx, ...prev]);
-      toast.success('چک تسویه شد و تراکنش ثبت شد.');
-      closeSettle();
-      await refresh();
-    } catch (error) {
-      console.error(error);
-      toast.error('خطا در تسویه چک.');
-    } finally {
-      setIsSubmitting(false);
+    const res = await postSettle('check', settlementTarget.id, { walletId: settlementWalletId, paidDate });
+    setIsSubmitting(false);
+    if ('error' in res) {
+      toast.error(res.error);
+      return;
     }
+    toast.success('چک تسویه شد و تراکنش ثبت شد.');
+    closeSettle();
+    await Promise.all([refresh(), refreshData()]);
   };
 
   const handleMarkBounced = async (check: Check) => {
@@ -452,6 +371,9 @@ export function ChecksHubView() {
               value={settlementWalletId}
               onValueChange={setSettlementWalletId}
             />
+          </Field>
+          <Field label="روز پرداخت">
+            <DateField value={paidDate} onValueChange={setPaidDate} />
           </Field>
         </div>
       </Sheet>

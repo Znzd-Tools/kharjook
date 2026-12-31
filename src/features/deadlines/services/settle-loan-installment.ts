@@ -1,3 +1,4 @@
+import { resolvePaidDate } from '@/features/deadlines/utils/paid-date';
 import { createSupabaseAdminClient } from '@/shared/lib/supabase/admin';
 import { TEHRAN_TIMEZONE } from '@/features/notifications/telegram/utils/format-debts-list';
 import { formatJalaali, todayJalaaliInTimezone } from '@/shared/utils/jalali';
@@ -22,7 +23,14 @@ export async function settleLoanInstallment(input: {
   walletId?: string;
   /** In loan denomination (fiat units or asset qty); defaults to remaining. */
   payAmountInLoanCurrency?: number;
+  /** Day it was really paid (Jalali); default today. */
+  paidDateString?: string;
 }): Promise<SettleInstallmentResult> {
+  const today = formatJalaali(todayJalaaliInTimezone(TEHRAN_TIMEZONE));
+  const paidDate = resolvePaidDate(input.paidDateString, today);
+  if (!paidDate) {
+    return { ok: false, error: 'تاریخ پرداخت نامعتبر است؛ امروز یا روزی قبل از امروز را انتخاب کن.', code: 'invalid' };
+  }
   const admin = createSupabaseAdminClient();
 
   const { data: installmentRow } = await admin
@@ -72,13 +80,13 @@ export async function settleLoanInstallment(input: {
   const rates = ratesRows ?? [];
   const usdRate = rates.find((r) => r.currency === 'USD')?.toman_per_unit ?? 0;
 
-  // USD snapshot at the rate of the row's date (the due date), from the
+  // USD snapshot at the rate of the row's date (the paid day), from the
   // stored history; falls back to the current rate.
   const snapUsdRate = await serverUsdRateOn(
     admin,
     input.userId,
-    installment.due_date_string,
-    formatJalaali(todayJalaaliInTimezone(TEHRAN_TIMEZONE)),
+    paidDate,
+    today,
     Number(usdRate)
   );
 
@@ -106,7 +114,7 @@ export async function settleLoanInstallment(input: {
     txPayload = {
       user_id: input.userId,
       type: 'EXPENSE',
-      date_string: installment.due_date_string,
+      date_string: paidDate,
       note: loan.title,
       source_wallet_id: null,
       source_asset_id: asset.id,
@@ -115,6 +123,7 @@ export async function settleLoanInstallment(input: {
       source_amount: payInLoanCurrency,
       target_amount: null,
       category_id: loan.type === 'expense' ? loan.category_id : null,
+      is_loan_flow: loan.type === 'loan',
       tags: loan.tags ?? [],
       asset_id: asset.id,
       amount: payInLoanCurrency,
@@ -156,7 +165,7 @@ export async function settleLoanInstallment(input: {
     txPayload = {
       user_id: input.userId,
       type: 'EXPENSE',
-      date_string: installment.due_date_string,
+      date_string: paidDate,
       note: loan.title,
       source_wallet_id: wallet.id,
       source_asset_id: null,
@@ -165,6 +174,7 @@ export async function settleLoanInstallment(input: {
       source_amount: payAmount,
       target_amount: null,
       category_id: loan.type === 'expense' ? loan.category_id : null,
+      is_loan_flow: loan.type === 'loan',
       tags: loan.tags ?? [],
       asset_id: null,
       amount: null,

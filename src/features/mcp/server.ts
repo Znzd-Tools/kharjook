@@ -165,12 +165,13 @@ export function createKharjookServer(userId: string) {
   write<Parameters<typeof settleDue>[1]>(
     'settle_due',
     'Pay a due item',
-    'Pay a cheque, a loan installment (amount = partial pay in loan currency) or a subscription. Records the payment transaction.',
+    'Pay a cheque, a loan installment (amount = partial pay in loan currency) or a subscription. Records the payment transaction on the day it was paid (default today).',
     {
       kind: z.enum(['check', 'installment', 'subscription']),
       id: z.string(),
       wallet_id: z.string().optional(),
       amount: z.number().positive().optional(),
+      date: date.optional(),
     },
     WRITE,
     (b, a) => settleDue(b, a)

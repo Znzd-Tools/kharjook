@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { toast } from '@/design-system';
 import { supabase } from '@/shared/lib/supabase/client';
 import { useData } from '@/features/portfolio/PortfolioProvider';
+import { postSettle } from '@/features/deadlines/utils/post-settle';
 import type { TimelineItem } from '@/features/deadlines/utils/timeline';
 
 const KIND_LABEL = { check: 'چک', installment: 'قسط', subscription: 'اشتراک' } as const;
@@ -64,8 +65,8 @@ export function useSettleDeadline(onChanged?: () => Promise<void> | void) {
     toast.success('پرداخت برگشت');
   };
 
-  /** Returns the new transaction id when the payment was saved. */
-  const pay = async (item: TimelineItem, walletId: string | null, amount?: number): Promise<string | undefined> => {
+  /** `paidDate` defaults to today on the server. Returns the new transaction id when the payment was saved. */
+  const pay = async (item: TimelineItem, walletId: string | null, amount?: number, paidDate?: string): Promise<string | undefined> => {
     const snap = snapshotOf(item);
     if (!snap) return;
     if (!walletId && !item.assetId) {
@@ -73,23 +74,14 @@ export function useSettleDeadline(onChanged?: () => Promise<void> | void) {
       return;
     }
     setBusyKey(item.key);
-    const url =
-      item.kind === 'check' ? '/api/checks/settle' : item.kind === 'installment' ? '/api/loans/installments/settle' : '/api/subscriptions/settle';
-    const body =
-      item.kind === 'check'
-        ? { checkId: item.id, walletId }
-        : item.kind === 'installment'
-          ? { installmentId: item.id, walletId: walletId ?? undefined, amount }
-          : { subscriptionId: item.id, walletId };
     try {
-      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-      const json = (await res.json().catch(() => ({}))) as { error?: string; transactionId?: string };
-      if (!res.ok || !json.transactionId) {
-        toast.error(json.error ?? 'پرداخت ثبت نشد');
+      const res = await postSettle(item.kind, item.id, { walletId, amount, paidDate });
+      if ('error' in res) {
+        toast.error(res.error);
         return;
       }
       await Promise.all([refresh(), loadLoans()]);
-      const txId = json.transactionId;
+      const txId = res.transactionId;
       toast.success(`${KIND_LABEL[item.kind]} «${item.title}» پرداخت شد`, {
         action: { label: 'برگردان', onClick: () => void undo(snap, txId) },
       });

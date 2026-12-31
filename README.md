@@ -49,6 +49,7 @@ supabase db push
 | `20261109140000_notification_center.sql` | Per-notification channels, cheque reminder days |
 | `20261204120000_notification_kinds_cleanup.sql` | Remove per-expense alert and price message kinds; add backup, monthly_review, spend_anomaly |
 | `20261204130000_deadline_tags.sql` | Tags on cheques, loans and subscriptions |
+| `20261231120000_loan_flow_and_rpc_lock.sql` | `is_loan_flow` on transactions (loan money is not income/expense); aggregate RPCs for the server only. Apply before deploy |
 
 **Baseline schema:** Core tables (`transactions`, `assets`, `wallets`, …) predate these incremental migrations. To capture full prod schema in git:
 

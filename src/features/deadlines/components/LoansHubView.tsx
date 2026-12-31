@@ -1,6 +1,5 @@
 'use client';
 
-import { useRateHistories, usdRateOn } from '@/features/rates/hooks/use-rate-histories';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -10,6 +9,7 @@ import {
   Badge,
   Button,
   Chip,
+  DateField,
   ChipGroup,
   EmptyState,
   Field,
@@ -28,7 +28,7 @@ import { useSafeBack } from '@/shared/hooks/use-safe-back';
 import { useAuth, useData, useUI } from '@/features/portfolio/PortfolioProvider';
 import { useToast } from '@/shared/components/Toast';
 import { supabase } from '@/shared/lib/supabase/client';
-import type { Loan, LoanInstallment, Transaction } from '@/shared/types/domain';
+import type { Loan, LoanInstallment } from '@/shared/types/domain';
 import { formatCurrency } from '@/shared/utils/format-currency';
 import {
   formatJalaali,
@@ -43,15 +43,14 @@ import { CURRENCY_META } from '@/features/wallets/constants/currency-meta';
 import {
   canonicalInstallmentAmount,
   installmentHasPartialPay,
-  installmentPaidAmount,
   installmentRemainingAmount,
   parsePartialPayAmount,
   validatePartialPayAmount,
 } from '@/features/deadlines/utils/installment-remaining';
+import { postSettle } from '@/features/deadlines/utils/post-settle';
 import { isAssetLoan, loanAmountToToman } from '@/features/deadlines/utils/loan-amount';
 import { assetDecimals, formatAssetAmount } from '@/shared/utils/format-asset-amount';
 import { toPersianDigits } from '@/shared/utils/format-display-number';
-import { tomanPerUnit } from '@/shared/utils/currency-conversion';
 
 type TabKey = 'loans' | 'installments' | 'calendar';
 type InstallmentFilter = 'all' | 'paid' | 'remaining';
@@ -63,9 +62,8 @@ export function LoansHubView() {
   const router = useRouter();
   const toast = useToast();
   const { user } = useAuth();
-  const { wallets, assets, categories, currencyRates, setTransactions } = useData();
+  const { wallets, assets, categories, currencyRates, refresh: refreshData } = useData();
   const { currencyMode, usdRate } = useUI();
-  const rateHistories = useRateHistories();
   const assetsById = useMemo(() => new Map(assets.map((a) => [a.id, a])), [assets]);
 
   const [tab, setTab] = useState<TabKey>('loans');
@@ -74,6 +72,7 @@ export function LoansHubView() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [settlementTarget, setSettlementTarget] = useState<LoanInstallment | null>(null);
+  const [paidDate, setPaidDate] = useState(() => formatJalaali(todayJalaali()));
   const [settlementWalletId, setSettlementWalletId] = useState<string | null>(null);
   const [settlementPayAmount, setSettlementPayAmount] = useState('');
   const [showFinished, setShowFinished] = useState(false);
@@ -319,6 +318,7 @@ export function LoansHubView() {
 
   const openSettle = (installment: LoanInstallment) => {
     setSettlementTarget(installment);
+    setPaidDate(todayStr);
     setSettlementWalletId(null);
     setSettlementPayAmount(canonicalInstallmentAmount(installmentRemainingAmount(installment)));
   };
@@ -391,121 +391,20 @@ export function LoansHubView() {
       return;
     }
 
-    let txPayload: Record<string, unknown>;
-
-    // USD snapshot at the rate of the row's date (due date), not today's.
-    const snapUsdRate = usdRateOn(rateHistories, settlementTarget.due_date_string, todayStr, usdRate);
-
-    if (assetLoan && asset) {
-      const priceToman = Number(asset.price_toman);
-      if (!(priceToman > 0) || !(usdRate > 0)) {
-        toast.error('قیمت دارایی برای تسویه در دسترس نیست.');
-        return;
-      }
-      txPayload = {
-        user_id: user?.id,
-        type: 'EXPENSE',
-        date_string: settlementTarget.due_date_string,
-        note: loan.title,
-        source_wallet_id: null,
-        source_asset_id: asset.id,
-        target_wallet_id: null,
-        target_asset_id: null,
-        source_amount: payInLoanCurrency,
-        target_amount: null,
-        category_id: loan.type === 'expense' ? loan.category_id : null,
-        tags: loan.tags ?? [],
-        asset_id: asset.id,
-        amount: payInLoanCurrency,
-        price_toman: priceToman,
-        usd_rate: snapUsdRate,
-        amount_toman_at_time: payInLoanCurrency * priceToman,
-        amount_usd_at_time: (payInLoanCurrency * priceToman) / snapUsdRate,
-      };
-    } else if (wallet) {
-      const loanRate = tomanPerUnit(loan.currency, currencyRates);
-      const payRate = tomanPerUnit(wallet.currency, currencyRates);
-      if (loanRate <= 0 || payRate <= 0 || usdRate <= 0) {
-        toast.error('نرخ تبدیل برای تسویه در دسترس نیست.');
-        return;
-      }
-
-      const payAmount = (payInLoanCurrency * loanRate) / payRate;
-      if (!Number.isFinite(payAmount) || payAmount <= 0) {
-        toast.error('مبلغ تسویه نامعتبر است.');
-        return;
-      }
-
-      txPayload = {
-        user_id: user?.id,
-        type: 'EXPENSE',
-        date_string: settlementTarget.due_date_string,
-        note: loan.title,
-        source_wallet_id: wallet.id,
-        source_asset_id: null,
-        target_wallet_id: null,
-        target_asset_id: null,
-        source_amount: payAmount,
-        target_amount: null,
-        category_id: loan.type === 'expense' ? loan.category_id : null,
-        tags: loan.tags ?? [],
-        asset_id: null,
-        amount: null,
-        price_toman: wallet.currency === 'IRT' ? null : payRate,
-        usd_rate: wallet.currency === 'IRT' ? null : snapUsdRate,
-        amount_toman_at_time: payAmount * payRate,
-        amount_usd_at_time: (payAmount * payRate) / snapUsdRate,
-      };
-    } else {
-      toast.error('اطلاعات پرداخت نامعتبر است.');
+    setIsSubmitting(true);
+    const res = await postSettle('installment', settlementTarget.id, {
+      walletId: wallet?.id,
+      amount: payInLoanCurrency,
+      paidDate,
+    });
+    setIsSubmitting(false);
+    if ('error' in res) {
+      toast.error(res.error);
       return;
     }
-
-    setIsSubmitting(true);
-    try {
-      const { data: txData, error: txErr } = await supabase
-        .from('transactions')
-        .insert(txPayload)
-        .select()
-        .single();
-      if (txErr) throw txErr;
-      const createdTx = txData as Transaction;
-
-      const newPaidAmount = installmentPaidAmount(settlementTarget) + payInLoanCurrency;
-      const fullyPaid = newPaidAmount >= Number(settlementTarget.amount) - 1e-9;
-
-      // Optimistic lock + rollback: never keep the expense when the
-      // installment row was not updated (double tap / changed elsewhere).
-      const { data: updatedRows, error: installmentErr } = await supabase
-        .from('loan_installments')
-        .update({
-          paid_amount: newPaidAmount,
-          is_paid: fullyPaid,
-          paid_at: fullyPaid ? new Date().toISOString() : settlementTarget.paid_at,
-          paid_transaction_id: createdTx.id,
-        })
-        .eq('id', settlementTarget.id)
-        .eq('is_paid', false)
-        .eq('paid_amount', installmentPaidAmount(settlementTarget))
-        .select('id');
-      if (installmentErr || !updatedRows || updatedRows.length === 0) {
-        await supabase.from('transactions').delete().eq('id', createdTx.id);
-        if (installmentErr) throw installmentErr;
-        toast.error('این قسط هم‌زمان تغییر کرد. صفحه را تازه کن و دوباره تلاش کن.');
-        await refresh();
-        return;
-      }
-
-      setTransactions((prev) => [createdTx, ...prev]);
-      toast.success(fullyPaid ? 'قسط تسویه شد و تراکنش ثبت شد.' : 'پرداخت جزئی ثبت شد.');
-      closeSettle();
-      await refresh();
-    } catch (error) {
-      console.error(error);
-      toast.error('خطا در تسویه قسط.');
-    } finally {
-      setIsSubmitting(false);
-    }
+    toast.success(payInLoanCurrency >= remaining - 1e-9 ? 'قسط تسویه شد و تراکنش ثبت شد.' : 'پرداخت جزئی ثبت شد.');
+    closeSettle();
+    await Promise.all([refresh(), refreshData()]);
   };
 
   const fa = (v: number | string) => toPersianDigits(String(v));
@@ -842,6 +741,9 @@ export function LoansHubView() {
                   />
                 </Field>
               )}
+              <Field label="روز پرداخت">
+                <DateField value={paidDate} onValueChange={setPaidDate} />
+              </Field>
             </div>
           </Sheet>
         );

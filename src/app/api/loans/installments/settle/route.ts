@@ -16,6 +16,7 @@ export async function POST(request: Request) {
     installmentId?: string;
     walletId?: string;
     amount?: number;
+    paidDate?: string;
   };
   if (!body.installmentId) {
     return NextResponse.json({ error: 'Missing installmentId' }, { status: 400 });
@@ -29,6 +30,7 @@ export async function POST(request: Request) {
     installmentId: body.installmentId,
     walletId: body.walletId,
     payAmountInLoanCurrency: body.amount,
+    paidDateString: body.paidDate,
   });
   if (!result.ok) {
     const status = result.code === 'not_found' ? 404 : result.code === 'db' ? 500 : 400;

@@ -1,15 +1,16 @@
 /**
  * New dashboard numbers (UX plan §9.2). Pure, tested.
  */
+import { cashKind } from '@/shared/utils/cash-kind';
 import type { Asset, DailyPrice, Transaction } from '@/shared/types/domain';
 import { addDays, formatJalaali, jalaaliMonthLength, type JalaaliDate } from '@/shared/utils/jalali';
 import { effectivePriceAt } from '@/features/reports/utils/price-history';
 import { calculateAssetStats } from '@/shared/utils/calculate-asset-stats';
 
 const expenseToman = (rows: Transaction[]) =>
-  rows.reduce((s, t) => (t.type === 'EXPENSE' && t.amount_toman_at_time != null ? s + Number(t.amount_toman_at_time) : s), 0);
+  rows.reduce((s, t) => (cashKind(t) === 'expense' && t.amount_toman_at_time != null ? s + Number(t.amount_toman_at_time) : s), 0);
 const incomeToman = (rows: Transaction[]) =>
-  rows.reduce((s, t) => (t.type === 'INCOME' && t.amount_toman_at_time != null ? s + Number(t.amount_toman_at_time) : s), 0);
+  rows.reduce((s, t) => (cashKind(t) === 'income' && t.amount_toman_at_time != null ? s + Number(t.amount_toman_at_time) : s), 0);
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const monthStart = (jy: number, jm: number) => `${jy}/${pad(jm)}/01`;

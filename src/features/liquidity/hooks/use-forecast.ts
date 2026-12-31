@@ -1,5 +1,6 @@
 'use client';
 
+import { cashKind } from '@/shared/utils/cash-kind';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/shared/lib/supabase/client';
 import type { WalletSavingsPot } from '@/shared/types/domain';
@@ -55,7 +56,7 @@ export function useForecast(
         nextSalary: nextSalaryDate(start, settings.salaryLagDays),
         transactions: transactions.filter(
           (t) =>
-            t.type === 'INCOME' &&
+            cashKind(t) === 'income' &&
             (t.target_asset_id
               ? assets.some(
                   (a) =>

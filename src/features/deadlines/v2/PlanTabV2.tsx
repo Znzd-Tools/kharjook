@@ -16,6 +16,7 @@ import {
   Avatar,
   Badge,
   Button,
+  DateField,
   Chip,
   ChipGroup,
   EmptyState,
@@ -34,7 +35,7 @@ import {
 import { CalendarDays, CheckCircle2, FileText, Landmark, MoreHorizontal, Users, Zap } from '@/design-system/icons';
 import { supabase } from '@/shared/lib/supabase/client';
 import type { Loan, LoanInstallment } from '@/shared/types/domain';
-import { todayJalaali, formatJalaaliHuman, parseJalaali } from '@/shared/utils/jalali';
+import { formatJalaali, todayJalaali, formatJalaaliHuman, parseJalaali } from '@/shared/utils/jalali';
 import { calculatePersonBalance } from '@/shared/utils/calculate-person-balance';
 import { useData, useUI } from '@/features/portfolio/PortfolioProvider';
 import { rankEndpoints } from '@/features/transactions/utils/usage-stats';
@@ -86,6 +87,7 @@ export function PlanTabV2() {
   const [walletPickFor, setWalletPickFor] = useState<TimelineItem | null>(null);
   const [partialFor, setPartialFor] = useState<TimelineItem | null>(null);
   const [partialAmount, setPartialAmount] = useState('');
+  const [partialDate, setPartialDate] = useState(() => formatJalaali(todayJalaali()));
   const [partialWallet, setPartialWallet] = useState<string | null>(null);
 
   const fetchLoans = useCallback(
@@ -408,9 +410,10 @@ export function PlanTabV2() {
                   ? [
                       {
                         key: 'partial',
-                        label: 'پرداخت جزئی…',
+                        label: 'مبلغ یا تاریخ دیگر…',
                         onSelect: () => {
-                          setPartialAmount('');
+                          setPartialAmount(String(menuFor.amount));
+                          setPartialDate(formatJalaali(todayJalaali()));
                           setPartialWallet(walletFor(menuFor));
                           setPartialFor(menuFor);
                         },
@@ -439,7 +442,7 @@ export function PlanTabV2() {
       <Sheet
         open={partialFor !== null}
         onOpenChange={(o) => !o && setPartialFor(null)}
-        title={`پرداخت جزئی ${partialFor?.title ?? ''}`}
+        title={`پرداخت ${partialFor?.title ?? ''}`}
         description={partialFor ? `باقی‌مانده: ${partialFor.amount.toLocaleString('fa-IR')}` : undefined}
         footer={
           <Button
@@ -449,7 +452,7 @@ export function PlanTabV2() {
             onClick={() => {
               const item = partialFor;
               setPartialFor(null);
-              if (item) void pay(item, partialWallet, Number(partialAmount));
+              if (item) void pay(item, partialWallet, Number(partialAmount), partialDate);
             }}
           >
             ثبت پرداخت
@@ -470,6 +473,9 @@ export function PlanTabV2() {
               />
             </Field>
           )}
+          <Field label="روز پرداخت">
+            <DateField value={partialDate} onValueChange={setPartialDate} />
+          </Field>
         </div>
       </Sheet>
     </div>

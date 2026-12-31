@@ -1,3 +1,4 @@
+import { cashKind } from '@/shared/utils/cash-kind';
 import type { Category, CategorySpendingCap, Transaction } from '@/shared/types/domain';
 import { isInPeriod, type Period } from '@/shared/utils/period';
 
@@ -46,7 +47,7 @@ export function sumCategoryExpenseToman(
 ): number {
   let total = 0;
   for (const tx of transactions) {
-    if (tx.type !== 'EXPENSE') continue;
+    if (cashKind(tx) !== 'expense') continue;
     if (!tx.category_id || !categoryIds.has(tx.category_id)) continue;
     if (!isInPeriod(tx.date_string, period)) continue;
     const value = Number(tx.amount_toman_at_time);

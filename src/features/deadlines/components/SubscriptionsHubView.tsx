@@ -9,6 +9,7 @@ import {
   Avatar,
   Badge,
   Button,
+  DateField,
   EmptyState,
   Field,
   IconButton,
@@ -25,7 +26,8 @@ import { DeadlineAmount } from '@/features/deadlines/v2/DeadlineAmount';
 import { useSafeBack } from '@/shared/hooks/use-safe-back';
 import { useAuth, useData, useUI } from '@/features/portfolio/PortfolioProvider';
 import { supabase } from '@/shared/lib/supabase/client';
-import type { Subscription, SubscriptionStatus, Transaction } from '@/shared/types/domain';
+import { postSettle } from '@/features/deadlines/utils/post-settle';
+import type { Subscription, SubscriptionStatus } from '@/shared/types/domain';
 import { formatJalaali, formatJalaaliHuman, parseJalaali, todayJalaali } from '@/shared/utils/jalali';
 import { daysBetweenJalaali } from '@/features/notifications/utils/jalali-days';
 import { intervalLabel, subscriptionDueDatesInPeriod } from '@/features/deadlines/utils/subscription-due';
@@ -54,7 +56,7 @@ export function SubscriptionsHubView() {
   const goBack = useSafeBack('/deadlines');
   const [menuFor, setMenuFor] = useState<Subscription | null>(null);
   const { user } = useAuth();
-  const { wallets, categories, currencyRates, setTransactions } = useData();
+  const { wallets, categories, currencyRates, refresh: refreshData } = useData();
   const { currencyMode, usdRate } = useUI();
 
   const [rows, setRows] = useState<Subscription[]>([]);
@@ -63,6 +65,7 @@ export function SubscriptionsHubView() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [settlementTarget, setSettlementTarget] = useState<Subscription | null>(null);
+  const [paidDate, setPaidDate] = useState(() => formatJalaali(todayJalaali()));
   const [settlementWalletId, setSettlementWalletId] = useState<string | null>(null);
 
   const todayStr = useMemo(() => formatJalaali(todayJalaali()), []);
@@ -139,6 +142,7 @@ export function SubscriptionsHubView() {
 
   const openSettle = (row: Subscription) => {
     setSettlementTarget(row);
+    setPaidDate(todayStr);
     setSettlementWalletId(row.wallet_id ?? wallets[0]?.id ?? null);
   };
 
@@ -148,48 +152,17 @@ export function SubscriptionsHubView() {
   };
 
   const handleSettle = async () => {
-    if (!settlementTarget || !settlementWalletId) {
-      toast.error('کیف پول پرداخت را انتخاب کن.');
+    if (!settlementTarget || !settlementWalletId) return;
+    setIsSubmitting(true);
+    const res = await postSettle('subscription', settlementTarget.id, { walletId: settlementWalletId, paidDate });
+    setIsSubmitting(false);
+    if ('error' in res) {
+      toast.error(res.error);
       return;
     }
-
-    setIsSubmitting(true);
-    try {
-      const res = await fetch('/api/subscriptions/settle', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          subscriptionId: settlementTarget.id,
-          walletId: settlementWalletId,
-        }),
-      });
-      const result = (await res.json()) as
-        | { ok: true; transactionId: string; nextDueDateString: string }
-        | { error?: string; code?: string };
-
-      if (!res.ok || !('ok' in result) || !result.ok) {
-        toast.error('error' in result && result.error ? result.error : 'خطا در تسویه اشتراک.');
-        return;
-      }
-
-      const { data: txData } = await supabase
-        .from('transactions')
-        .select('*')
-        .eq('id', result.transactionId)
-        .single();
-      if (txData) {
-        setTransactions((prev) => [txData as Transaction, ...prev]);
-      }
-
-      toast.success('اشتراک تسویه شد و تراکنش ثبت شد.');
-      closeSettle();
-      await refresh();
-    } catch (error) {
-      console.error(error);
-      toast.error('خطا در تسویه اشتراک.');
-    } finally {
-      setIsSubmitting(false);
-    }
+    toast.success('اشتراک تسویه شد و تراکنش ثبت شد.');
+    closeSettle();
+    await Promise.all([refresh(), refreshData()]);
   };
 
   const handleCancel = async (row: Subscription) => {
@@ -444,6 +417,9 @@ export function SubscriptionsHubView() {
               value={settlementWalletId}
               onValueChange={setSettlementWalletId}
             />
+          </Field>
+          <Field label="روز پرداخت">
+            <DateField value={paidDate} onValueChange={setPaidDate} />
           </Field>
         </div>
       </Sheet>

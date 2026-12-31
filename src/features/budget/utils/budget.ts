@@ -9,6 +9,7 @@
  *   available(m) = carry(m) + assigned(m) - spent(m)
  *   unassigned   = income(m) - Σ assigned(m)
  */
+import { cashKind } from '@/shared/utils/cash-kind';
 import type { Category, Transaction } from '@/shared/types/domain';
 import { collectDescendantCategoryIds } from '@/features/categories/utils/category-spending-caps';
 
@@ -121,8 +122,8 @@ export function buildBudgetMonth(input: {
   for (const tx of transactions) {
     const m = monthOfDate(tx.date_string);
     if (!m) continue;
-    if (tx.type === 'INCOME' && m === month) income += toman(tx);
-    if (tx.type !== 'EXPENSE' || !tx.category_id) continue;
+    if (cashKind(tx) === 'income' && m === month) income += toman(tx);
+    if (cashKind(tx) !== 'expense' || !tx.category_id) continue;
     const env = owner.get(tx.category_id);
     if (!env) continue;
     const key = `${env}|${m}`;
