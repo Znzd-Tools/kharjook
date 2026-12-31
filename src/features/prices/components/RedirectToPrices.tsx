@@ -7,7 +7,7 @@ export function RedirectToPrices({ advanced = false }: { advanced?: boolean }) {
   const router = useRouter();
 
   useEffect(() => {
-    router.replace(advanced ? '/prices?advanced=1' : '/prices');
+    router.replace(advanced ? '/prices?advanced=1' : '/prices?edit=1');
   }, [router, advanced]);
 
   return null;

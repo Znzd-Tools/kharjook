@@ -4,7 +4,7 @@ import { useCashflowRows } from '@/features/dashboard/hooks/use-cashflow-rows';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Amount, Banner, CalendarHeatmap, Chip, ChipGroup, DonutChart, EmptyState, List, ListRow, Text, cn, type HeatDay } from '@/design-system';
+import { Amount, Banner, CalendarHeatmap, Chip, ChipGroup, DonutChart, distinctColors, EmptyState, List, ListRow, Text, cn, type HeatDay } from '@/design-system';
 import { ChevronDown, LayoutGrid as FolderOpen } from '@/design-system/icons';
 import { useData, useUI } from '@/features/portfolio/PortfolioProvider';
 import type { CurrencyMode } from '@/shared/types/domain';
@@ -96,7 +96,7 @@ export function CashflowReportView() {
       .map((n) => ({ key: n.id, label: n.name, value: n.rolled, color: n.color }));
     if (active.uncategorized.total > 0)
       segs.push({ key: '__uncat', label: 'بدون دسته‌بندی', value: active.uncategorized.total, color: 'var(--color-chart-other)' });
-    return segs;
+    return distinctColors(segs);
   }, [active]);
 
   // Heatmap: one cell per day, for a week or a month only.
@@ -233,6 +233,7 @@ export function CashflowReportView() {
 
       <CategoryList
         result={active}
+        colors={new Map(donut.map((d) => [d.key, d.color]))}
         tab={tab}
         expanded={expanded}
         onToggle={toggle}
@@ -258,6 +259,7 @@ export function CashflowReportView() {
 
 function CategoryList({
   result,
+  colors,
   tab,
   expanded,
   onToggle,
@@ -265,6 +267,8 @@ function CategoryList({
   drillHref,
 }: {
   result: RollupResult;
+  /** Chart color of each main category. */
+  colors: Map<string, string>;
   tab: Tab;
   expanded: Set<string>;
   onToggle: (id: string) => void;
@@ -300,7 +304,7 @@ function CategoryList({
               ) : (
                 <span className="w-3.5" />
               )}
-              <span className="size-2.5 rounded-full" style={{ backgroundColor: n.color }} />
+              <span className="size-2.5 rounded-full" style={{ backgroundColor: colors.get(n.id) ?? n.color }} />
             </span>
           ),
           title: n.name,

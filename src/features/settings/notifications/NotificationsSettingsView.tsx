@@ -25,7 +25,7 @@ import {
   toast,
   useConfirm,
 } from '@/design-system';
-import { AlertTriangle, Bell, CalendarDays, Coins, FileText, Landmark, Percent, Target, TrendingUp, Zap } from '@/design-system/icons';
+import { AlertTriangle, Bell, CalendarDays, Coins, FileText, Landmark, Percent, TrendingUp, Zap } from '@/design-system/icons';
 import { useSafeBack } from '@/shared/hooks/use-safe-back';
 import type { NotifChannel, NotifKey } from '@/features/notifications/utils/notification-prefs';
 import { useDevicePush } from './use-device-push';
@@ -86,7 +86,6 @@ const GROUPS: { title: string; items: Item[] }[] = [
   {
     title: 'گزارش و قیمت',
     items: [
-      { key: 'sell_target', title: 'هدف فروش و حد ضرر', when: '۱۰:۰۰ و ۲۳:۰۰', about: 'وقتی یک دارایی به هدف فروش دلاری یا حد ضرر دلاری‌ات برسد. فقط یک بار، تا قیمت دوباره ۳٪ دور شود.', icon: <Target />, tone: 'mint' },
       { key: 'monthly_review', title: 'گزارش ماه', when: 'اول هر ماه ۱۰:۰۰', about: 'ثروتت به دلار در ماه قبل، خرج ماه در مقایسه با ماه قبلش، بهترین و بدترین دارایی، و چند فکت جالب: بزرگ‌ترین خرج، گران‌ترین روز، پرتکرارترین خرج، روزهای بدون خرج و خرج ماه به گرم طلا.', icon: <TrendingUp />, tone: 'lilac' },
       { key: 'backup', title: 'پشتیبان هفتگی', when: 'جمعه ۱۰:۰۰', about: 'فایل کامل همه‌ی داده‌هایت هر جمعه در تلگرام. اگر چیزی خراب یا پاک شد، داده‌ها دست خودت است.', icon: <FileText />, tone: 'mint', telegramOnly: true },
       { key: 'report', title: 'خلاصه صبح', when: '۱۰:۰۰', about: 'یک پیام کوتاه: ارزش دارایی و تغییر دلاری‌اش، هزینه دیروز، جمع این ماه، سررسیدهای ۷ روز آینده و به‌روزرسانی قیمت‌ها. در حالت هفتگی، گزارش کامل هفته.', icon: <Coins />, tone: 'sky' },

@@ -1,6 +1,6 @@
 /**
  * Portfolio profit and loss for the three views (UX plan §5, P1–P2):
- *   دوره فعلی (active) · امسال (year) · از ابتدا (allTime)
+ *   الان دارم (active) · امسال (year) · از ابتدا (allTime)
  *
  * No new math: sums `computeAssetPnl` per asset and takes the year total
  * from `computeYtdUnrealizedSummary`, exactly like the v1 dashboard. A
@@ -97,13 +97,7 @@ export function assetValueFor(pnl: AssetPnl, view: PnlView): PnlPart {
 }
 
 export const VIEW_LABEL: Record<PnlView, string> = {
-  active: 'دوره فعلی',
+  active: 'الان دارم',
   year: 'امسال',
   allTime: 'از ابتدا',
-};
-
-export const VIEW_HINT: Record<PnlView, string> = {
-  active: 'سود یا زیانِ دارایی‌هایی که الان داری، از آخرین باری که موجودی‌شان صفر شد.',
-  year: 'نتیجه امسال (از ۱ فروردین): فروش‌های امسال + تغییر ارزش آنچه داری.',
-  allTime: 'همه فروش‌ها و ارزش فعلی منهای همه خریدها، از اولین تراکنش.',
 };

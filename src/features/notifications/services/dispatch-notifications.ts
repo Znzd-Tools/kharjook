@@ -7,7 +7,6 @@ import type {
   Loan,
   LoanInstallment,
   NotificationDeliveryKind,
-  NotificationSettings,
   Subscription,
   TelegramConnection,
   Transaction,

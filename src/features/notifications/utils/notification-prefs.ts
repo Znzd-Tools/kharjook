@@ -12,7 +12,6 @@ export type NotifKey =
   | 'expense_reminder'
   | 'cap_alert'
   | 'spend_anomaly'
-  | 'sell_target'
   | 'backup'
   | 'monthly_review'
   | 'report';
@@ -29,8 +28,6 @@ export const NOTIF_DEFAULTS: Record<NotifKey, Record<NotifChannel, boolean>> = {
   cap_alert: { telegram: true, push: true },
   /** A main expense category this week far above its usual week. */
   spend_anomaly: { telegram: true, push: true },
-  /** An asset reached a dollar sell target or stop loss. */
-  sell_target: { telegram: true, push: true },
   /** Weekly full backup file (Telegram only: it is a file). */
   backup: { telegram: true, push: false },
   /** 1st of each Jalali month: last month in dollars. */

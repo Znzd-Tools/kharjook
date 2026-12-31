@@ -25,9 +25,9 @@ const ACTIONS: { title: string; href: string; words: string[] }[] = [
   { title: 'قیمت‌ها', href: '/prices', words: ['قیمت', 'طلا', 'سکه'] },
   { title: 'سود و زیان', href: '/pnl', words: ['سود', 'زیان', 'ضرر'] },
   { title: 'گزارش جریان نقدی', href: '/reports/cashflow', words: ['گزارش', 'جریان'] },
-  { title: 'سررسیدها', href: '/deadlines', words: ['سررسید', 'قسط', 'وام', 'چک', 'اشتراک'] },
-  { title: 'بودجه', href: '/budget', words: ['بودجه', 'پاکت'] },
-  { title: 'دسته‌بندی‌ها و سقف هزینه', href: '/manage/categories', words: ['دسته', 'سقف'] },
+  { title: 'برنامهٔ پرداخت‌ها', href: '/deadlines', words: ['سررسید', 'قسط', 'وام', 'چک', 'اشتراک'] },
+  { title: 'بدهی‌ها', href: '/debts', words: ['بدهی'] },
+  { title: 'دسته‌بندی‌ها و سقف هزینه', href: '/manage/categories', words: ['دسته', 'سقف', 'بودجه'] },
   { title: 'اهداف تخصیص', href: '/manage/goals', words: ['هدف', 'اهداف'] },
   { title: 'تنظیمات', href: '/settings', words: ['تنظیم', 'تلگرام', 'خروج'] },
 ];

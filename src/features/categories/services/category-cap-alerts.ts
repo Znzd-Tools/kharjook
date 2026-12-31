@@ -162,7 +162,7 @@ export async function processCategoryCapAlertsForUser(
         await sendPushToUser(userId, {
           title: `سقف «${row.categoryName}» ${threshold >= 100 ? 'پر شد' : 'به ۸۰٪ رسید'}`,
           body: text.replace(/[🔴🟠]\s*/g, ''),
-          url: '/budget',
+          url: '/manage/categories',
           tag: `cap:${dedupKey}`,
         });
       }

@@ -1,7 +1,6 @@
 'use client';
 
-import { PortfolioPnlCard } from '@/features/pnl/components/PortfolioPnlCard';
-
+import { UnplacedAssetsCard } from '@/features/asset-places/components/UnplacedAssetsCard';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -17,16 +16,13 @@ import {
   ListRow,
   Section,
   Skeleton,
-  Treemap,
 } from '@/design-system';
-import { Coins, Landmark, Settings, Target, TrendingUp } from '@/design-system/icons';
+import { Coins } from '@/design-system/icons';
 import type { Asset, Goal } from '@/shared/types/domain';
 import { useData, useUI } from '@/features/portfolio/PortfolioProvider';
 import { calculateAssetStats } from '@/shared/utils/calculate-asset-stats';
 import { assetDecimals, formatAssetAmount } from '@/shared/utils/format-asset-amount';
-import { addDays, formatJalaali, todayJalaali } from '@/shared/utils/jalali';
-import { effectivePriceAt } from '@/features/reports/utils/price-history';
-import Link from 'next/link';
+import { formatJalaali, todayJalaali } from '@/shared/utils/jalali';
 import {
   computeAssetPnl,
   pnlPercent,
@@ -68,24 +64,6 @@ export function AssetsTab() {
     [assets, transactions, currencyMode, usdRate, zeroValueFilter]
   );
 
-  // Treemap: portfolio assets with value; color = 30-day price change in the
-  // display currency (dollar change shows the real move, without inflation).
-  const mapItems = useMemo(() => {
-    if (viewMode !== 'map') return [];
-    const past = formatJalaali(addDays(todayJalaali(), -30));
-    return visibleAssets
-      .filter((a) => a.include_in_balance !== false)
-      .map((a) => {
-        const st = calculateAssetStats(a, transactions, currencyMode, usdRate);
-        const now = effectivePriceAt(a, todayStr, dailyPrices, todayStr, transactions);
-        const then = effectivePriceAt(a, past, dailyPrices, todayStr, transactions);
-        const pick = (p: typeof now) => (p ? (currencyMode === 'USD' ? p.priceUsd : p.priceToman) : 0);
-        const change = now && then && pick(then) > 0 ? ((pick(now) - pick(then)) / pick(then)) * 100 : null;
-        return { key: a.id, label: a.name, value: st.currentValueToman, change, render: <Link href={`/assets/${a.id}`} /> };
-      })
-      .filter((i) => i.value > 0);
-  }, [viewMode, visibleAssets, transactions, currencyMode, usdRate, dailyPrices, todayStr]);
-
   const groupedAssets = useMemo(
     () => groupAssetsByCategory(visibleAssets, categories),
     [visibleAssets, categories]
@@ -122,22 +100,7 @@ export function AssetsTab() {
 
   return (
     <div className="space-y-5 px-(--ds-gutter) pt-1 pb-6">
-      <PortfolioPnlCard />
-
-      <Section title="دارایی‌ها">
-        {/* Labeled actions (icons alone were guesswork). Prices are a tab above. */}
-        <nav aria-label="کارهای دارایی‌ها" className="-mx-(--ds-gutter) flex gap-2 overflow-x-auto px-(--ds-gutter) pb-1">
-          {[
-            { href: '/manage/goals', label: 'اهداف', icon: <Target /> },
-            { href: '/manage/sell-targets', label: 'هدف‌های فروش', icon: <TrendingUp /> },
-            { href: '/manage/places', label: 'محل‌ها', icon: <Landmark /> },
-            { href: '/manage/assets', label: 'ویرایش', icon: <Settings /> },
-          ].map((a) => (
-            <Button key={a.href} size="sm" variant="secondary" startIcon={a.icon} className="shrink-0" onClick={() => router.push(a.href)}>
-              {a.label}
-            </Button>
-          ))}
-        </nav>
+      <div className="space-y-3">
         {isLoadingData && assets.length === 0 && (
           <div className="space-y-2">
             {[0, 1, 2].map((i) => (
@@ -161,7 +124,6 @@ export function AssetsTab() {
             <ChipGroup aria-label="نمایش" value={[viewMode]} onValueChange={(v) => v[0] && setViewMode(v[0] as AssetListViewMode)} scroll={false}>
               <Chip value="groups">گروه‌ها</Chip>
               <Chip value="all">همه</Chip>
-              <Chip value="map">نقشه</Chip>
             </ChipGroup>
             <span className="h-5 w-px bg-line" aria-hidden />
             <ChipGroup aria-label="دارایی‌های صفر" value={[zeroValueFilter]} onValueChange={(v) => v[0] && setZeroValueFilter(v[0] as ZeroValueFilter)} scroll={false}>
@@ -180,17 +142,10 @@ export function AssetsTab() {
             />
           </div>
         )}
-      </Section>
+      </div>
 
       {visibleAssets.length > 0 &&
-        (viewMode === 'map' ? (
-          <Section
-            title="نقشه‌ی سبد"
-            description={`اندازه = ارزش، رنگ = تغییر قیمت ۳۰ روز (${currencyMode === 'USD' ? 'دلاری' : 'تومانی'}). روی هر خانه بزن.`}
-          >
-            <Treemap aria-label="نقشه‌ی دارایی‌های سبد" items={mapItems} height={320} />
-          </Section>
-        ) : viewMode === 'groups' ? (
+        (viewMode === 'groups' ? (
           groupedAssets.map((group) => (
             <Section
               key={group.id}
@@ -229,6 +184,8 @@ export function AssetsTab() {
             ))}
           </List>
         ))}
+
+      <UnplacedAssetsCard />
     </div>
   );
 }
@@ -262,7 +219,6 @@ function AssetListRow({
   // Active (open) P/L on the units held now first: it is the number you can still act on.
   const inPnl = pnl != null && pnl.included;
   const hasOpen = inPnl && pnl.holdings > 0 && pnl.active.available && pnl.active.cost.toman > 0;
-  const openPercent = pnl ? (pnlPercent(pnl.active.value, pnl.active.cost, currencyMode) ?? 0) : 0;
 
   return (
     <ListRow
@@ -296,8 +252,15 @@ function AssetListRow({
         <span className="flex flex-col items-end gap-1">
           <Amount value={displayValue} currency={currencyMode} size="sm" compact />
           {hasOpen && (
-            <span title="سود و زیان باز">
-              <Delta value={openPercent} pill />
+            <span className="flex items-center gap-2 text-micro text-fg-subtle">
+              {(['TOMAN', 'USD'] as const).map((unit) => {
+                const pct = pnlPercent(pnl.active.value, pnl.active.cost, unit);
+                return pct === null ? null : (
+                  <span key={unit} className="inline-flex items-center gap-0.5" aria-label={`سود ${unit === 'USD' ? 'دلاری' : 'تومانی'}`}>
+                    {unit === 'USD' ? '$' : 'ت'} <Delta value={pct} />
+                  </span>
+                );
+              })}
             </span>
           )}
         </span>

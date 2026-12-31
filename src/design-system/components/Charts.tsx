@@ -367,23 +367,28 @@ function arcPath(cx: number, cy: number, r: number, a0: number, a1: number) {
 }
 
 /**
+ * Two segments may not share a color (e.g. two categories saved with the
+ * same color): the later one takes the next free palette color. Use it for a
+ * list next to the chart too, so both show the same color.
+ */
+export function distinctColors<T extends { color?: string }>(segments: T[]): (T & { color: string })[] {
+  const used = new Set<string>();
+  return segments.map((s, i) => {
+    let color = s.color ?? CHART_VARS[i] ?? 'var(--color-chart-other)';
+    if (used.has(color.toLowerCase())) color = CHART_VARS.find((c) => !used.has(c)) ?? 'var(--color-chart-other)';
+    used.add(color.toLowerCase());
+    return { ...s, color };
+  });
+}
+
+/**
  * Donut with a gap between segments. Tap a segment or a legend row to see
  * its value in the center; tap again to clear. Color follows the entity.
  */
 function DonutChartInner({ segments, size = 168, thickness = 22, maxSegments = 6, center, formatValue, legend = true, className, ...props }: DonutChartProps) {
   const [sel, setSel] = useState<string | null>(null);
   const items = useMemo(() => {
-    // Two segments may not share a color (e.g. two categories saved with the
-    // same color): the later one takes the next free palette color.
-    const used = new Set<string>();
-    const colored = segments
-      .filter((s) => s.value > 0)
-      .map((s, i) => {
-        let color = s.color ?? CHART_VARS[i] ?? 'var(--color-chart-other)';
-        if (used.has(color.toLowerCase())) color = CHART_VARS.find((c) => !used.has(c)) ?? 'var(--color-chart-other)';
-        used.add(color.toLowerCase());
-        return { ...s, color };
-      });
+    const colored = distinctColors(segments.filter((s) => s.value > 0));
     if (colored.length <= maxSegments) return colored;
     const sorted = [...colored].sort((a, b) => b.value - a.value);
     const keep = new Set(sorted.slice(0, maxSegments - 1).map((s) => s.key));

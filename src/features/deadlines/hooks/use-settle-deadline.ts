@@ -42,13 +42,13 @@ export function useSettleDeadline(onChanged?: () => Promise<void> | void) {
     return s ? { kind: 'subscription', id: s.id, next_due_date_string: s.next_due_date_string } : null;
   };
 
-  const undo = async (snap: Snapshot, transactionId: string) => {
+  /** False when nothing was undone. */
+  const undoOne = async (snap: Snapshot, transactionId: string): Promise<boolean> => {
     // Delete the expense first (subscription_payments rows cascade), then
     // restore exactly the fields the settle changed.
     const del = await supabase.from('transactions').delete().eq('id', transactionId);
     if (del.error) {
-      toast.error('برگرداندن انجام نشد');
-      return;
+      return false;
     }
     if (snap.kind === 'check') {
       await supabase.from('checks').update({ status: snap.status, cleared_at: snap.cleared_at, paid_transaction_id: snap.paid_transaction_id }).eq('id', snap.id);
@@ -61,8 +61,16 @@ export function useSettleDeadline(onChanged?: () => Promise<void> | void) {
       await supabase.from('subscription_payments').delete().eq('transaction_id', transactionId);
       await supabase.from('subscriptions').update({ next_due_date_string: snap.next_due_date_string }).eq('id', snap.id);
     }
+    return true;
+  };
+
+  /** Newest first, so each row goes back to the state before its payment. */
+  const undo = async (paid: { snap: Snapshot; transactionId: string }[]) => {
+    let failed = 0;
+    for (const p of [...paid].reverse()) if (!(await undoOne(p.snap, p.transactionId))) failed += 1;
     await Promise.all([refresh(), loadLoans()]);
-    toast.success('پرداخت برگشت');
+    if (failed === 0) toast.success(paid.length > 1 ? 'پرداخت‌ها برگشت' : 'پرداخت برگشت');
+    else toast.error(paid.length > 1 ? `${failed.toLocaleString('fa-IR')} پرداخت برنگشت` : 'برگرداندن انجام نشد');
   };
 
   /** `paidDate` defaults to today on the server. Returns the new transaction id when the payment was saved. */
@@ -83,7 +91,7 @@ export function useSettleDeadline(onChanged?: () => Promise<void> | void) {
       await Promise.all([refresh(), loadLoans()]);
       const txId = res.transactionId;
       toast.success(`${KIND_LABEL[item.kind]} «${item.title}» پرداخت شد`, {
-        action: { label: 'برگردان', onClick: () => void undo(snap, txId) },
+        action: { label: 'برگردان', onClick: () => void undo([{ snap, transactionId: txId }]) },
       });
       return txId;
     } finally {
@@ -91,5 +99,39 @@ export function useSettleDeadline(onChanged?: () => Promise<void> | void) {
     }
   };
 
-  return { pay, busyKey };
+  /**
+   * Pay several items one after another; one toast with one undo for all.
+   * Stops at the first failure and says what was paid.
+   */
+  const payAll = async (key: string, title: string, items: TimelineItem[], walletOf: (item: TimelineItem) => string | null): Promise<boolean> => {
+    if (items.some((i) => !i.assetId && !walletOf(i))) {
+      toast.warning('یک کیف پول بساز تا بتوانی پرداخت کنی');
+      return false;
+    }
+    setBusyKey(key);
+    try {
+      const paid: { snap: Snapshot; transactionId: string }[] = [];
+      let error: string | null = null;
+      for (const item of items) {
+        const snap = snapshotOf(item);
+        if (!snap) continue;
+        const res = await postSettle(item.kind, item.id, { walletId: walletOf(item) });
+        if ('error' in res) {
+          error = `«${item.title}»: ${res.error}`;
+          break;
+        }
+        paid.push({ snap, transactionId: res.transactionId });
+      }
+      if (paid.length > 0) await Promise.all([refresh(), loadLoans()]);
+      const action = paid.length > 0 ? { action: { label: 'برگردان', onClick: () => void undo(paid) } } : undefined;
+      const count = paid.length.toLocaleString('fa-IR');
+      if (error) toast.error(paid.length > 0 ? `${count} مورد پرداخت شد و بقیه نه. ${error}` : error, action);
+      else toast.success(`${title}: ${count} مورد پرداخت شد`, action);
+      return !error;
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  return { pay, payAll, busyKey };
 }
