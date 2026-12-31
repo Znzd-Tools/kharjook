@@ -89,7 +89,8 @@ export function PaymentRows({ entries, payments, showDue = false }: PaymentRowsP
                 title={entry.title}
                 openLabel={`قسط‌های ${entry.title}`}
                 onOpen={() => setOpenGroup(entry)}
-                details={line(entry.items, lasts > 0 ? `${count} · ${lasts.toLocaleString('fa-IR')} تا قسط آخر` : count)}
+                badge={lasts > 0 ? <Badge tone="positive">{lasts === entry.items.length ? 'قسط آخر' : `${lasts.toLocaleString('fa-IR')} قسط آخر`}</Badge> : null}
+                details={line(entry.items, count)}
                 amount={<Amount value={entry.items.reduce((s, i) => s + toToman(i), 0)} size="sm" short />}
                 button={
                   <Button size="sm" variant="soft" aria-label={`پرداخت همه ${entry.title}`} loading={busyKey === entry.key} onClick={() => setOpenGroup(entry)}>

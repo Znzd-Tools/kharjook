@@ -18,7 +18,7 @@ import {
   Skeleton,
 } from '@/design-system';
 import { Coins } from '@/design-system/icons';
-import type { Asset, Goal } from '@/shared/types/domain';
+import type { Asset } from '@/shared/types/domain';
 import { useData, useUI } from '@/features/portfolio/PortfolioProvider';
 import { calculateAssetStats } from '@/shared/utils/calculate-asset-stats';
 import { assetDecimals, formatAssetAmount } from '@/shared/utils/format-asset-amount';
@@ -37,7 +37,7 @@ import {
 
 export function AssetsTab() {
   const router = useRouter();
-  const { assets, categories, transactions, goals, dailyPrices, isLoadingData } = useData();
+  const { assets, categories, transactions, dailyPrices, isLoadingData } = useData();
   const { currencyMode, usdRate } = useUI();
   const [viewMode, setViewMode] = useState<AssetListViewMode>('groups');
   const [zeroValueFilter, setZeroValueFilter] = useState<ZeroValueFilter>('hide');

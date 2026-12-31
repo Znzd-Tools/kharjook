@@ -77,6 +77,8 @@ test('payments of one day: one group, paid together, one undo', async ({ page })
   await setRows('checks', []);
   await open(page, '/deadlines');
   await expect(page.getByRole('button', { name: 'پرداخت همه اسنپ‌پی' }).first()).toBeVisible();
+  // The badge says how many of the group are a last installment.
+  await expect(page.getByRole('listitem').filter({ hasText: 'اسنپ‌پی' }).first()).toContainText('۱ قسط آخر');
   const before = (await dbRows('transactions')).length;
   const paid = async () => (await dbRows<Row>('loan_installments')).filter((i) => ['inst7', 'inst-2'].includes(i.id) && i.is_paid).length;
   await page.getByRole('button', { name: 'پرداخت همه اسنپ‌پی' }).first().click();
