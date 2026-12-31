@@ -44,6 +44,6 @@ describe('netToman', () => {
       makeTx({ type: 'EXPENSE', amount_toman_at_time: null }),
       makeTx({ type: 'TRANSFER', amount_toman_at_time: 999 }),
     ];
-    expect(netToman(rows)).toEqual({ income: 100, expense: 30, unpriced: 1 });
+    expect(netToman(rows)).toEqual({ income: 100, expense: 30, loan: 0, unpriced: 1 });
   });
 });

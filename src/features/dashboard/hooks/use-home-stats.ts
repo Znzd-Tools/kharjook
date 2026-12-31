@@ -1,4 +1,5 @@
 'use client';
+import { cashKind } from '@/shared/utils/cash-kind';
 import { useCashflowRows } from '@/features/dashboard/hooks/use-cashflow-rows';
 import type { GoalValueKind } from '@/features/goals/utils/goal-progress-display';
 
@@ -75,7 +76,7 @@ export function useHomeStats() {
         tx.date_string >= formatJalaali(monthPeriod.start) &&
         tx.date_string <= formatJalaali(monthPeriod.end);
       if (!inMonth) continue;
-      if (tx.type === 'INCOME') {
+      if (cashKind(tx) === 'income') {
         const toman =
           tx.amount_toman_at_time ?? 0;
         const usd =
@@ -92,7 +93,7 @@ export function useHomeStats() {
         monthIncomeToman += Number(toman) || 0;
         monthIncomeUsd += Number(usd) || 0;
       }
-      if (tx.type === 'EXPENSE') {
+      if (cashKind(tx) === 'expense') {
         const toman =
           tx.amount_toman_at_time ?? 0;
         const usd =

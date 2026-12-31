@@ -1,3 +1,4 @@
+import { cashKind } from '@/shared/utils/cash-kind';
 import { formatJalaali, type JalaaliDate } from '@/shared/utils/jalali';
 import { addIntervalDate } from '@/features/deadlines/utils/schedule';
 import type { Category, Transaction } from '@/shared/types/domain';
@@ -12,7 +13,7 @@ export function monthlyExpenseChange(rows: Transaction[], categories: Category[]
   const previousUntil = formatJalaali(addIntervalDate(today, -1, 'month'));
   const sums = new Map<string, { current: number; previous: number }>();
   for (const t of rows) {
-    if (t.type !== 'EXPENSE' || !t.category_id || t.date_string < previousFrom || t.date_string > until) continue;
+    if (cashKind(t) !== 'expense' || !t.category_id || t.date_string < previousFrom || t.date_string > until) continue;
     const current = t.date_string >= from;
     if (!current && t.date_string > previousUntil) continue;
     if (t.amount_toman_at_time == null || !Number.isFinite(Number(t.amount_toman_at_time))) return null;

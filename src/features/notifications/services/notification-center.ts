@@ -103,7 +103,7 @@ export async function processEveningReminders(): Promise<{ sent: number; errors:
         .from('transactions')
         .select('amount_toman_at_time')
         .eq('user_id', userId)
-        .eq('type', 'EXPENSE')
+        .eq('type', 'EXPENSE').eq('is_loan_flow', false)
         .eq('date_string', today);
       const rows = (data ?? []) as { amount_toman_at_time: number | null }[];
       const total = rows.reduce((s, r) => s + (Number(r.amount_toman_at_time) || 0), 0);
@@ -250,8 +250,8 @@ export async function processMonthlyReview(force = false): Promise<{ sent: numbe
       const txCols = 'date_string, amount_usd_at_time, amount_toman_at_time, category_id, note';
       const [snaps, spend, prevSpend, assets, cats, rates] = await Promise.all([
         admin.from('portfolio_snapshots').select('date_string, total_usd, by_asset').eq('user_id', userId).gte('date_string', from).lte('date_string', range.end),
-        admin.from('transactions').select(txCols).eq('user_id', userId).eq('type', 'EXPENSE').gte('date_string', range.start).lte('date_string', range.end),
-        admin.from('transactions').select(txCols).eq('user_id', userId).eq('type', 'EXPENSE').gte('date_string', prevRange.start).lte('date_string', prevRange.end),
+        admin.from('transactions').select(txCols).eq('user_id', userId).eq('type', 'EXPENSE').eq('is_loan_flow', false).gte('date_string', range.start).lte('date_string', range.end),
+        admin.from('transactions').select(txCols).eq('user_id', userId).eq('type', 'EXPENSE').eq('is_loan_flow', false).gte('date_string', prevRange.start).lte('date_string', prevRange.end),
         admin.from('assets').select('id, name, unit, price_toman').eq('user_id', userId),
         admin.from('categories').select('id, name, parent_id').eq('user_id', userId),
         admin.from('currency_rates').select('currency, toman_per_unit').eq('user_id', userId),
@@ -321,7 +321,7 @@ export async function processSpendAnomalies(): Promise<{ sent: number; errors: s
     if (!isOn(ctx.channels, 'spend_anomaly', 'telegram') && !isOn(ctx.channels, 'spend_anomaly', 'push')) continue;
     try {
       const [txs, cats, recent] = await Promise.all([
-        admin.from('transactions').select('date_string, category_id, amount_toman_at_time').eq('user_id', userId).eq('type', 'EXPENSE').gte('date_string', from).lt('date_string', todayStr),
+        admin.from('transactions').select('date_string, category_id, amount_toman_at_time').eq('user_id', userId).eq('type', 'EXPENSE').eq('is_loan_flow', false).gte('date_string', from).lt('date_string', todayStr),
         admin.from('categories').select('id, name, parent_id').eq('user_id', userId).eq('kind', 'expense'),
         admin.from('notification_deliveries').select('dedup_key').eq('user_id', userId).eq('kind', 'spend_anomaly').gte('sent_at', weekAgoIso),
       ]);

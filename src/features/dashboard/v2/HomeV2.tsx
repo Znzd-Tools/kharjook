@@ -712,7 +712,22 @@ export function HomeV2() {
               signed
               hidden={hidden}
             />{" "}
-            از پس‌انداز و{" "}
+            از پس‌انداز{" "}
+            {worth.loan !== 0 && (
+              <>
+                ،{" "}
+                <Amount
+                  value={toDisplay(worth.loan)}
+                  currency={cur}
+                  size="xs"
+                  compact
+                  signed
+                  hidden={hidden}
+                />{" "}
+                از وام{" "}
+              </>
+            )}
+            و{" "}
             <Amount
               value={toDisplay(worth.marketAndOther)}
               currency={cur}

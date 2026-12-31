@@ -419,6 +419,7 @@ function describeCounterparty(
     const c = categories.find((x) => x.id === tx.category_id);
     if (c) return c.name;
   }
+  if (tx.is_loan_flow) return tx.type === 'INCOME' ? 'دریافت وام' : 'پرداخت وام';
   if (tx.type === 'INCOME') return 'درآمد بدون دسته';
   if (tx.type === 'EXPENSE') return 'هزینه بدون دسته';
   return '';

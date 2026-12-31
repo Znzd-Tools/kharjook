@@ -1,6 +1,6 @@
 /**
  * "Net worth change, explained" (UX plan P5): this month's change split
- * into saving (income − expense) and price change + other.
+ * into saving (income − expense), loan money and price change + other.
  */
 import type { Asset, CurrencyRate, DailyPrice, Transaction, Wallet } from '@/shared/types/domain';
 import { formatJalaali, type JalaaliDate } from '@/shared/utils/jalali';
@@ -12,6 +12,8 @@ export interface NetWorthChange {
   end: number;
   change: number;
   saving: number;
+  /** Borrowed − repaid: it moves cash but is not saving. */
+  loan: number;
   marketAndOther: number;
 }
 
@@ -26,7 +28,7 @@ export function netWorthChangeThisMonth(
   const start = at(prevEnd);
   const end = at(todayStr);
   const monthRows = input.transactions.filter((t) => t.date_string > prevEnd && t.date_string <= todayStr);
-  const { income, expense } = netToman(monthRows);
+  const { income, expense, loan } = netToman(monthRows);
   const saving = income - expense;
-  return { start, end, change: end - start, saving, marketAndOther: end - start - saving };
+  return { start, end, change: end - start, saving, loan, marketAndOther: end - start - saving - loan };
 }

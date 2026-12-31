@@ -1,3 +1,4 @@
+import { cashKind } from '@/shared/utils/cash-kind';
 import type {
   Asset,
   Category,
@@ -476,7 +477,7 @@ async function sendMorningSummaryForUser(
     showUsd: settings.show_cashflow_usd || settings.show_portfolio_usd,
     worth: { toman: snapshot.portfolio.totalToman, usd: snapshot.portfolio.totalUsd, usdChangePct: changePct },
     yesterday: {
-      expenseCount: data.transactions.filter((t) => t.type === 'EXPENSE' && t.date_string === yKey).length,
+      expenseCount: data.transactions.filter((t) => cashKind(t) === 'expense' && t.date_string === yKey).length,
       expenseToman: yToman.expense,
       expenseUsd: yUsd.expense,
     },

@@ -2,6 +2,7 @@
  * Human-readable row for the ledger: title, subtitle, amount and money
  * direction for every transaction type. Pure, tested.
  */
+import { cashKind } from '@/shared/utils/cash-kind';
 import type { Asset, Category, Person, Transaction, Wallet } from '@/shared/types/domain';
 
 export interface Lookup {
@@ -63,7 +64,7 @@ function describeInner(tx: Transaction, l: Lookup): TransactionRowView {
   switch (tx.type) {
     case 'EXPENSE':
       return {
-        title: category?.name ?? TYPE_TITLE.EXPENSE,
+        title: category?.name ?? (tx.is_loan_flow ? 'پرداخت وام' : TYPE_TITLE.EXPENSE),
         subtitle: join(src?.name, note),
         amount: num(tx.source_amount),
         unit: src?.unit ?? 'TOMAN',
@@ -72,7 +73,7 @@ function describeInner(tx: Transaction, l: Lookup): TransactionRowView {
       };
     case 'INCOME':
       return {
-        title: category?.name ?? TYPE_TITLE.INCOME,
+        title: category?.name ?? (tx.is_loan_flow ? 'دریافت وام' : TYPE_TITLE.INCOME),
         subtitle: join(dst?.name, note),
         amount: num(tx.target_amount),
         unit: dst?.unit ?? 'TOMAN',
@@ -117,20 +118,26 @@ function describeInner(tx: Transaction, l: Lookup): TransactionRowView {
   }
 }
 
-/** Net cash result of a set of rows in toman (income − expense snapshots). */
-export function netToman(rows: Transaction[]): { income: number; expense: number; unpriced: number } {
+/**
+ * Cash result of a set of rows in toman. `loan` is borrowed − repaid; it is
+ * neither income nor expense.
+ */
+export function netToman(rows: Transaction[]): { income: number; expense: number; loan: number; unpriced: number } {
   let income = 0;
   let expense = 0;
+  let loan = 0;
   let unpriced = 0;
   for (const t of rows) {
-    if (t.type !== 'INCOME' && t.type !== 'EXPENSE') continue;
+    const kind = cashKind(t);
+    if (!kind) continue;
     const v = t.amount_toman_at_time;
     if (v == null) {
       unpriced += 1;
       continue;
     }
-    if (t.type === 'INCOME') income += Number(v);
+    if (kind === 'loan') loan += t.type === 'INCOME' ? Number(v) : -Number(v);
+    else if (kind === 'income') income += Number(v);
     else expense += Number(v);
   }
-  return { income, expense, unpriced };
+  return { income, expense, loan, unpriced };
 }

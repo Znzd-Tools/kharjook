@@ -14,6 +14,7 @@ export async function POST(request: Request) {
   const body = (await request.json()) as {
     subscriptionId?: string;
     walletId?: string;
+    paidDate?: string;
   };
 
   if (!body.subscriptionId || !body.walletId) {
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
     userId: user.id,
     subscriptionId: body.subscriptionId,
     walletId: body.walletId,
+    paidDateString: body.paidDate,
   });
 
   if (!result.ok) {

@@ -168,21 +168,21 @@ export async function deleteGoal(book: Book, id: string, confirm: boolean): Prom
 
 export async function settleDue(
   book: Book,
-  input: { kind: 'check' | 'installment' | 'subscription'; id: string; wallet_id?: string; amount?: number }
+  input: { kind: 'check' | 'installment' | 'subscription'; id: string; wallet_id?: string; amount?: number; date?: string }
 ): Promise<WriteResult> {
   if (input.wallet_id && !book.wallets.some((w) => w.id === input.wallet_id)) return { ok: false, error: 'unknown wallet_id' };
   const userId = book.userId;
   if (input.kind === 'check') {
     if (!input.wallet_id) return { ok: false, error: 'wallet_id is required for a cheque' };
-    const r = await settleCheck({ userId, checkId: input.id, walletId: input.wallet_id });
+    const r = await settleCheck({ userId, checkId: input.id, walletId: input.wallet_id, paidDateString: input.date });
     return r.ok ? { ok: true, summary: `paid cheque ${input.id}`, data: r } : { ok: false, error: r.error };
   }
   if (input.kind === 'installment') {
-    const r = await settleLoanInstallment({ userId, installmentId: input.id, walletId: input.wallet_id, payAmountInLoanCurrency: input.amount });
+    const r = await settleLoanInstallment({ userId, installmentId: input.id, walletId: input.wallet_id, payAmountInLoanCurrency: input.amount, paidDateString: input.date });
     return r.ok ? { ok: true, summary: `paid installment ${input.id}${r.fullyPaid ? '' : ' (partial)'}`, data: r } : { ok: false, error: r.error };
   }
   if (!input.wallet_id) return { ok: false, error: 'wallet_id is required for a subscription' };
-  const r = await settleSubscription({ userId, subscriptionId: input.id, walletId: input.wallet_id });
+  const r = await settleSubscription({ userId, subscriptionId: input.id, walletId: input.wallet_id, paidDateString: input.date });
   return r.ok ? { ok: true, summary: `paid subscription ${input.id}, next ${r.nextDueDateString}`, data: r } : { ok: false, error: r.error };
 }
 

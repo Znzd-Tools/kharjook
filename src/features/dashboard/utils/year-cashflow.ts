@@ -1,3 +1,4 @@
+import { cashKind } from '@/shared/utils/cash-kind';
 import type { CurrencyMode, CurrencyRate, Transaction, Wallet } from '@/shared/types/domain';
 import { JALALI_MONTHS, parseJalaali, todayJalaali } from '@/shared/utils/jalali';
 import { tomanPerUnit } from '@/shared/utils/currency-conversion';
@@ -69,7 +70,7 @@ export function buildYearCashflowByMonth(
     const bucket = points[parsed.jm - 1];
     if (!bucket) continue;
 
-    if (tx.type === 'INCOME') {
+    if (cashKind(tx) === 'income') {
       const toman =
         tx.amount_toman_at_time ??
         txToToman(tx.target_amount, tx.target_wallet_id, tx.date_string, walletsById, currencyRates, histories);
@@ -87,7 +88,7 @@ export function buildYearCashflowByMonth(
         currencyMode === 'USD' ? Number(usd) || 0 : Number(toman) || 0;
     }
 
-    if (tx.type === 'EXPENSE') {
+    if (cashKind(tx) === 'expense') {
       const toman =
         tx.amount_toman_at_time ??
         txToToman(tx.source_amount, tx.source_wallet_id, tx.date_string, walletsById, currencyRates, histories);

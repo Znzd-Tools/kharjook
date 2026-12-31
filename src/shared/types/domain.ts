@@ -297,6 +297,8 @@ export interface Transaction {
   operation_id?: string | null;
   /** Free tags: for whom / which project (e.g. سپیده، عروسی). */
   tags?: string[] | null;
+  /** Loan money received or paid back: not income, not spending. */
+  is_loan_flow?: boolean | null;
 }
 
 export interface Loan {
