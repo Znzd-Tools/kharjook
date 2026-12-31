@@ -14,25 +14,22 @@ As a user, I want the bot to be a quiet notification channel, so that all money 
 
 ## Outcome
 
-The bot links a chat, sends notifications and reminders, and handles the «پرداخت» button on an installment reminder. Every other message gets one short answer.
+The bot links a chat and sends messages. It has no commands, buttons or menus. Every message to it gets one short answer.
 
 ## Acceptance criteria
 
-1. Given a linked chat, when it sends any text that is not /start, then the bot answers "this bot only sends notifications and reminders" and does nothing else.
-2. Given an unlinked chat, when it sends any text, then the bot tells the person to connect from the app (Settings → اعلان‌ها).
-3. Given an installment reminder with a «پرداخت» button, when the user taps it and has one wallet, then the installment is settled from that wallet.
-4. Given more than one wallet, when the user taps «پرداخت», then the bot shows a wallet pick and settles after the pick.
-5. Given a button from an old menu, when it is tapped, then the bot answers that the option no longer exists.
+1. Given any chat, when it sends any text that is not /start with a link token, then the bot answers that it only sends messages, and does nothing else.
+2. Given an old button (settle, menu), when it is tapped, then nothing changes.
 
 ## Rules
 
-- No reply keyboard. Linking removes any old keyboard.
-- Settle uses the same service as the app (US-09-04).
-- bot_flow on telegram_connections holds only the wallet-pick state of a reminder payment.
+- Four messages go to Telegram: payments (US-16-02), unusual spending (US-16-08), category caps (US-16-05), weekly backup.
+- The webhook asks Telegram for `message` updates only.
+- `bot_flow` on telegram_connections is no longer used.
 
 ## Data
 
-- `telegram_connections`: bot_flow.
+- None.
 
 ## API
 
@@ -50,8 +47,8 @@ The bot links a chat, sends notifications and reminders, and handles the «پر�
 ## Dependencies
 
 - US-15-01
-- US-09-04
 
 ## Test notes
 
-- A text like "هزینه" from a linked chat creates no transaction.
+- A text like "هزینه" creates no transaction.
+- An old «پرداخت» button pays nothing.

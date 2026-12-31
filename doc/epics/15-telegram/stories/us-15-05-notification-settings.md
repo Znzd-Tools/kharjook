@@ -14,37 +14,35 @@ As a user, I want to choose, for each notification, Telegram and/or the app, so 
 
 ## Outcome
 
-One switch pair (telegram, push) per notification. Missing keys use defaults. The report also has interval, weekday and content options.
+One switch per notification and channel. Missing keys use defaults.
 
 ## Acceptance criteria
 
-1. Given a user with no settings, when I read them, then due-today (cheque, installment, subscription), advance reminders and cap alerts are on for both channels; expense alert, expense reminder, price update and report are off.
+1. Given a user with no settings, when I read them, then every switch is on.
 2. Given I flip one channel of one notification, when I read again, then every other switch is unchanged.
-3. Given the report, when I set the interval, then it is daily or weekly; weekly needs a weekday 0–6.
-4. Given the report content flags, when I set them, then cashflow and portfolio can be shown in toman, USD, or both.
-5. Given the report, when I try to turn on its app channel, then it is not offered (long text, Telegram only).
+3. Given backup, then only Telegram is offered. Given monthly_review, then only the app is offered.
 
 ## Rules
 
-- Keys: due_today.check, due_today.installment, due_today.subscription, advance, cap_alert, spend_anomaly, expense_reminder, sell_target, backup, monthly_review, report.
-- Unknown keys and non-boolean values are dropped.
+- Keys: payments, spend_anomaly, cap_alert, backup, monthly_review.
+- Unknown and removed keys, and non-boolean values, are dropped.
 - A switch that is off skips its send. It does not delete past deliveries.
 
 ## Data
 
-- `notification_settings`: channels (jsonb), report_interval, report_day_of_week, show_cashflow_irt/usd, show_portfolio_irt/usd.
+- `notification_settings.channels` (jsonb). The report_* and show_* columns are no longer used.
 
 ## API
 
 - `GET /notifications/channels`
-  - Success: 200 `{ channels, telegram: { connected, username }, push: { configured }, report }`
-- `PUT /notifications/channels` (body: `{ channels?, report? }`)
+  - Success: 200 `{ channels, telegram: { connected, username }, push: { configured } }`
+- `PUT /notifications/channels` (body: `{ channels }`)
 
 ## Errors
 
 | Code | When |
 | --- | --- |
-| 400 | Interval not daily/weekly, weekday outside 0–6 |
+| 401 | No session |
 
 ## Dependencies
 
@@ -54,4 +52,4 @@ One switch pair (telegram, push) per notification. Missing keys use defaults. Th
 
 ## Test notes
 
-- Turning off subscriptions on the app leaves subscriptions on Telegram as it was.
+- Turning payments off in the app leaves Telegram as it was.

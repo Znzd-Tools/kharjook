@@ -18,7 +18,7 @@ The prices screen lists toman, USD, and source, and a manual save wins on that d
 
 ## Acceptance criteria
 
-1. Given daily rows, when I open prices, then I see asset, date, toman, USD, and source manual, trade, or auto.
+1. Given daily rows, when I open prices, then I see a read-only list of rates and prices. «ویرایش» opens the form.
 2. Given I enter a manual price, when I save, then the row shows source manual.
 3. Given a trade or auto row, when my manual save succeeds, then the badge becomes manual.
 4. Given a bad date or a non-positive price, when I save, then the field error shows.

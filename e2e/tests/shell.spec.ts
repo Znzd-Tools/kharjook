@@ -40,7 +40,10 @@ test('sub navigation inside a tab', async ({ page }) => {
   await open(page, '/assets');
   await page.getByRole('link', { name: 'کیف پول‌ها' }).click();
   await expect(page).toHaveURL(/\/wallets$/);
-  await page.getByRole('link', { name: 'قیمت‌ها' }).click();
+  await page.getByRole('link', { name: 'سود و زیان' }).click();
+  await expect(page).toHaveURL(/\/pnl$/);
+  await page.getByRole('button', { name: 'گزینه‌های بیشتر' }).click();
+  await page.getByRole('menuitem', { name: 'قیمت‌ها و نرخ ارز' }).click();
   await expect(page).toHaveURL(/\/prices$/);
 });
 

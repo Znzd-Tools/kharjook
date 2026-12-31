@@ -9,7 +9,7 @@ import {
 import {
   formatCapThresholdAlertMessage,
 } from '@/features/notifications/telegram/utils/format-category-caps';
-import { TEHRAN_TIMEZONE } from '@/features/notifications/telegram/utils/format-debts-list';
+import { TEHRAN_TIMEZONE } from '@/features/notifications/utils/jalali-days';
 import {
   sendTelegramMessage,
   TelegramSendError,

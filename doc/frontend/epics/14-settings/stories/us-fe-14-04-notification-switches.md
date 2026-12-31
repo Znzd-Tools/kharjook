@@ -14,18 +14,18 @@ As a signed-in user, I want a short list of notifications with where each goes, 
 
 ## Outcome
 
-Three groups (سررسیدها, هزینه‌ها, گزارش و قیمت). Each row shows the time and «تلگرام و اپ» / «تلگرام» / «اپ» / «خاموش». Tap → a sheet with a description and two switches (Telegram, app). The report sheet also has interval, weekday and content.
+Two channels, then five rows. Each row shows when it comes and «تلگرام و اپ» / «تلگرام» / «اپ» / «خاموش». Tap → a sheet with one sentence and the switches of the channels it has.
 
 ## Acceptance criteria
 
-1. Given defaults, when I open the page, then due-today rows show «تلگرام و اپ» and the 23:00 expense reminder shows «خاموش».
-2. Given I switch the app off for «اشتراک امروز», when I close the sheet, then the row shows «تلگرام» and the server keeps Telegram on.
-3. Given «گزارش دوره‌ای», then there is no app switch (Telegram only).
+1. Given defaults, when I open the page, then every row is on.
+2. Given I switch the app off for «پرداخت‌ها», when I close the sheet, then the row shows «تلگرام».
+3. Given «پشتیبان هفتگی», then there is no app switch. Given «گزارش ماه», then there is no Telegram switch.
 4. Given a save fails, then the switch goes back and a toast says so.
 
 ## Rules
 
-- Rows: چک امروز, قسط امروز, اشتراک امروز, یادآوری قبل از سررسید, هر هزینه جدید, سقف ماهانه دسته‌ها, یادآور ثبت هزینه‌ها (۲۳:۰۰), به‌روزرسانی قیمت‌ها, گزارش دوره‌ای.
+- Rows: پرداخت‌ها, خرج غیرعادی, سقف دسته‌ها, پشتیبان هفتگی, گزارش ماه.
 
 ## Data
 

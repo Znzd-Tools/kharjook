@@ -14,19 +14,19 @@ As a signed-in user, I want the home hero to show total, assets, and cash, so th
 
 ## Outcome
 
-The hero renders GET /portfolio and sends me to prices when a rate is missing or stale.
+Home shows the portfolio card, near payments and last transactions.
 
 ## Acceptance criteria
 
-1. Given a portfolio payload, when home loads, then I see total, assets, cash, and the two share percents.
-2. Given an asset excluded from balance, when I read the hero, then its value is not in the total. The asset still exists on the assets screen.
-3. Given a wallet excluded for a missing rate, or included on a stale rate, when home loads, then a warning names that and opens prices.
-4. Given USD mode, when the USD total is null, then the hero says the rate is missing.
+1. Given data, when home loads, then I see the total in Toman, the same in USD, and my debt as a small line.
+2. Given an asset excluded from balance, then its value is not in the total.
+3. Given a missing rate or an old price, then one line names it and opens prices.
+4. Given no USD rate, then the USD line is a link to enter it.
+5. Given the eye button, then every amount is hidden and this is remembered.
 
 ## Rules
 
-- The client does not add asset values itself.
-- Refresh reloads this payload and shows به‌روز.
+- Total = `dashboard/hooks/use-portfolio-value.ts`.
 
 ## Data
 

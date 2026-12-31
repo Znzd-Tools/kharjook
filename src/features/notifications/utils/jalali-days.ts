@@ -30,3 +30,5 @@ export function compareJalaaliStrings(a: string, b: string): number {
   if (!pa || !pb) return 0;
   return jalaaliToNumber(pa) - jalaaliToNumber(pb);
 }
+
+export const TEHRAN_TIMEZONE = 'Asia/Tehran';

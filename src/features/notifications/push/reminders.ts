@@ -1,6 +1,6 @@
 /**
- * Which deadlines get a push today: due today (per type switch) or on one
- * of the item's "N days before" (advance switch), not paid yet. Pure, so it is unit-tested; the cron does the I/O.
+ * Which deadlines get a push today: due today or on one of the item's
+ * "N days before", not paid yet. Pure, so it is unit-tested; the cron does the I/O.
  */
 export type PushKind = 'check' | 'installment' | 'subscription';
 
@@ -22,24 +22,19 @@ export interface ReminderInput {
   subscriptions: { id: string; platform: string; next_due_date_string: string; wallet_id: string | null; amountLabel: string; reminderDays?: number[] }[];
   /** Days from today to a Jalaali date, or null if unreadable. */
   daysUntil: (dateString: string) => number | null;
-  /** Notification center switches (push channel). Default: all on. */
-  prefs?: { dueToday: Record<PushKind, boolean>; advance: boolean };
 }
 
 const when = (d: number) => (d === 0 ? 'امروز' : d === 1 ? 'فردا' : `${d.toLocaleString('fa-IR')} روز دیگر`);
 
-export function buildPushReminders({ checks, installments, subscriptions, daysUntil, prefs }: ReminderInput): PushReminder[] {
+export function buildPushReminders({ checks, installments, subscriptions, daysUntil }: ReminderInput): PushReminder[] {
   const out: PushReminder[] = [];
-  const p = prefs ?? { dueToday: { check: true, installment: true, subscription: true }, advance: true };
-  /** Same day (if that type is on) or one of the item's "N days before" (if advance is on). */
-  const at = (kind: PushKind, date: string, days: number[] | undefined) => {
+  /** The due day itself, or one of the item's "N days before". */
+  const at = (date: string, days: number[] | undefined) => {
     const d = daysUntil(date);
-    if (d === 0) return p.dueToday[kind] ? 0 : null;
-    if (d != null && d > 0 && p.advance && (days ?? [2]).includes(d)) return d;
-    return null;
+    return d === 0 || (d != null && d > 0 && (days ?? [2]).includes(d)) ? d : null;
   };
   for (const c of checks) {
-    const d = at('check', c.due_date_string, c.reminderDays);
+    const d = at(c.due_date_string, c.reminderDays);
     if (d == null) continue;
     out.push({
       kind: 'check', id: c.id, dueDateString: c.due_date_string, walletId: c.wallet_id,
@@ -48,7 +43,7 @@ export function buildPushReminders({ checks, installments, subscriptions, daysUn
     });
   }
   for (const i of installments) {
-    const d = at('installment', i.due_date_string, i.reminderDays);
+    const d = at(i.due_date_string, i.reminderDays);
     if (d == null) continue;
     out.push({
       kind: 'installment', id: i.id, dueDateString: i.due_date_string, walletId: null,
@@ -57,7 +52,7 @@ export function buildPushReminders({ checks, installments, subscriptions, daysUn
     });
   }
   for (const s of subscriptions) {
-    const d = at('subscription', s.next_due_date_string, s.reminderDays);
+    const d = at(s.next_due_date_string, s.reminderDays);
     if (d == null) continue;
     out.push({
       kind: 'subscription', id: s.id, dueDateString: s.next_due_date_string, walletId: s.wallet_id,

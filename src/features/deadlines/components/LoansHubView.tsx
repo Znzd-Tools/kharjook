@@ -78,7 +78,7 @@ export function LoansHubView() {
   const [showFinished, setShowFinished] = useState(false);
   const [menuFor, setMenuFor] = useState<Loan | null>(null);
   const confirm = useConfirm();
-  const goBack = useSafeBack('/deadlines?v=loans');
+  const goBack = useSafeBack('/deadlines');
   const [installmentFilter, setInstallmentFilter] = useState<InstallmentFilter>('remaining');
   const today = useMemo(() => todayJalaali(), []);
   const todayStr = useMemo(() => formatJalaali(today), [today]);

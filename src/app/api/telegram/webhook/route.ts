@@ -2,14 +2,11 @@ import { NextResponse } from 'next/server';
 import { createSupabaseAdminClient } from '@/shared/lib/supabase/admin';
 import { consumeTelegramLinkToken } from '@/features/notifications/telegram/utils/link-token';
 import { sendTelegramMessage } from '@/features/notifications/telegram/utils/telegram-client';
-import {
-  BOT_LINKED,
-  BOT_ONLY_NOTIFY,
-  BOT_UNLINKED,
-  getConnectionByChatId,
-  handleBotCallback,
-  handleBotText,
-} from '@/features/notifications/telegram/bot';
+const LINKED = `✅ وصل شد.
+
+پرداخت‌های نزدیک، خرج غیرعادی، سقف دسته‌ها و پشتیبان هفتگی اینجا می‌آید.
+تنظیم: اپ ← تنظیمات ← اعلان‌ها.`;
+const HELP = 'ℹ️ این ربات فقط پیام می‌فرستد. برای وصل شدن یا تنظیم: اپ ← تنظیمات ← اعلان‌ها.';
 
 export const runtime = 'nodejs';
 
@@ -20,10 +17,9 @@ export async function GET() {
 
 type TelegramUpdate = {
   message?: { chat: { id: number }; from?: { id: number; username?: string }; text?: string };
-  callback_query?: { id: string; data?: string; message?: { message_id?: number; chat?: { id?: number } } };
 };
 
-/** The bot only links accounts, sends notifications and handles reminder buttons. */
+/** The bot only sends. The one thing it reads is the link token of /start. */
 export async function POST(request: Request) {
   const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
   if (!webhookSecret && process.env.NODE_ENV === 'production') {
@@ -35,37 +31,15 @@ export async function POST(request: Request) {
 
   const update = (await request.json()) as TelegramUpdate;
 
-  if (update.callback_query?.data) {
-    const chatId = update.callback_query.message?.chat?.id;
-    if (chatId) {
-      try {
-        await handleBotCallback({
-          chatId,
-          data: update.callback_query.data,
-          callbackQueryId: update.callback_query.id,
-          messageId: update.callback_query.message?.message_id,
-        });
-      } catch (err) {
-        console.error('Telegram callback failed', err);
-        await sendTelegramMessage(chatId, '❌ خطا رخ داد. دوباره تلاش کنید.');
-      }
-    }
-    return NextResponse.json({ ok: true });
-  }
-
   const message = update.message;
   if (!message?.text || !message.chat?.id) return NextResponse.json({ ok: true });
   const chatId = message.chat.id;
   const text = message.text.trim();
 
-  if (!text.startsWith('/start')) {
-    await handleBotText(chatId);
-    return NextResponse.json({ ok: true });
-  }
-
-  const token = text.split(/\s+/)[1]?.trim();
+  const token = text.startsWith('/start') ? text.split(/\s+/)[1]?.trim() : undefined;
   if (!token) {
-    await sendTelegramMessage(chatId, (await getConnectionByChatId(chatId)) ? BOT_ONLY_NOTIFY : BOT_UNLINKED, { remove_keyboard: true });
+    // remove_keyboard: clears the menu buttons of the old bot.
+    await sendTelegramMessage(chatId, HELP, { remove_keyboard: true });
     return NextResponse.json({ ok: true });
   }
 
@@ -97,7 +71,6 @@ export async function POST(request: Request) {
     .from('notification_settings')
     .upsert({ user_id: consumed.userId, updated_at: new Date().toISOString() }, { onConflict: 'user_id', ignoreDuplicates: true });
 
-  // Remove the old reply keyboard (menus are gone).
-  await sendTelegramMessage(chatId, BOT_LINKED, { remove_keyboard: true });
+  await sendTelegramMessage(chatId, LINKED, { remove_keyboard: true });
   return NextResponse.json({ ok: true });
 }

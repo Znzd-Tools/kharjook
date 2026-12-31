@@ -33,7 +33,7 @@ import { calculatePersonBalance } from '@/shared/utils/calculate-person-balance'
 
 export function ManagePersonsView() {
   const router = useRouter();
-  const goBack = useSafeBack('/deadlines?v=people');
+  const goBack = useSafeBack('/deadlines');
   const toast = useToast();
   const { confirm } = useConfirm();
   const { user } = useAuth();

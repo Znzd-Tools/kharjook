@@ -23,7 +23,7 @@ import type {
   RateCurrency,
 } from '@/shared/types/domain';
 import { formatJalaali, todayJalaaliInTimezone } from '@/shared/utils/jalali';
-import { TEHRAN_TIMEZONE } from '@/features/notifications/telegram/utils/format-debts-list';
+import { TEHRAN_TIMEZONE } from '@/features/notifications/utils/jalali-days';
 
 const USD_RATE_SOURCE_SLUG = 'abantether.usdt';
 

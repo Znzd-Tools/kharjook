@@ -1,6 +1,6 @@
 import { resolvePaidDate } from '@/features/deadlines/utils/paid-date';
 import { addIntervalDate } from '@/features/deadlines/utils/schedule';
-import { TEHRAN_TIMEZONE } from '@/features/notifications/telegram/utils/format-debts-list';
+import { TEHRAN_TIMEZONE } from '@/features/notifications/utils/jalali-days';
 import { serverUsdRateOn } from '@/shared/utils/rate-history-store';
 import { createSupabaseAdminClient } from '@/shared/lib/supabase/admin';
 import type {

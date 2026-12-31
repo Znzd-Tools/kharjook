@@ -2,13 +2,11 @@
 
 ## Goal
 
-The user can read cashflow and asset profit and loss and export them.
+The user can read cashflow and export it.
 
 ## In scope
 
-- Summary
 - Cashflow
-- Assets report
 
 ## Out of scope
 
@@ -16,6 +14,4 @@ The user can read cashflow and asset profit and loss and export them.
 
 ## Stories
 
-- [US-FE-13-01 Read the reports summary](stories/us-fe-13-01-summary.md)
 - [US-FE-13-02 Read the cashflow report](stories/us-fe-13-02-cashflow.md)
-- [US-FE-13-03 Read and export the assets report](stories/us-fe-13-03-assets-report.md)

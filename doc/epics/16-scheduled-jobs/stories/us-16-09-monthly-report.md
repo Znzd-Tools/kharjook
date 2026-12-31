@@ -14,6 +14,7 @@ As a user, I want a short, fun report about last month on the 1st of each Jalali
 
 ## Content
 
+- App push only.
 - Wealth in USD (start → end), month spending in USD vs the month before, best and worst asset by USD price (US-16 monthly review).
 - Fun facts (each only when the data makes it meaningful, at most 7): biggest single expense and its share, most expensive day, most frequent category (count and total), days without spending and the longest streak, the priciest weekday, the biggest change by main category vs last month (USD), month spending in grams of gold, average spending per day in USD.
 

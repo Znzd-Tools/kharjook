@@ -14,19 +14,19 @@ As a signed-in user, I want the Plan tab to show what is due first, with loans a
 
 ## Outcome
 
-Plan → سررسیدها has three segments: سررسیدها | وام‌ها | طلب و بدهی. On سررسیدها: a compact management grid (چک‌ها, اشتراک‌ها) at the top, the month total (every currency converted), a type filter (همه / چک / قسط / اشتراک), then due items by bucket with «پرداخت شد».
+Plan is one list by date. The header shows the total to the end of the month. Loans, cheques, subscriptions, persons and debts are in the «مدیریت» menu.
 
 ## Acceptance criteria
 
-1. Given the tab, when it opens, then the management grid is at the top, not the bottom.
-2. Given the type filter «چک», then only cheques show. There is no category filter.
-3. Given a Lira subscription, then it shows ₺ and the Toman value, never «تومان» for the Lira amount.
-4. Given وام‌ها, then active loans show first and fully paid loans are in a separate «تمام‌شده» section.
-5. Given طلب و بدهی, then «طلب من» and «بدهی من» totals show above the people list.
+1. Given the tab, when it opens, then payments are grouped by day, overdue first.
+2. Given two installments of one provider on one day, then they are one row; «پرداخت همه» asks once, pays all, and one undo returns all.
+3. Given the last installment of a loan, then the row says «قسط آخر».
+4. Given the wallet cannot pay an item in the next 7 days, then the row says how much it lacks.
+5. Given a Lira subscription, then it shows ₺, never «تومان».
 
 ## Rules
 
-- The segment is kept in the URL (?v=loans / ?v=people).
+- One button adds the next month to the list.
 
 ## Data
 

@@ -15,7 +15,7 @@ NestJS owns the domain. The client sends intent. The server computes snapshots, 
 
 Every story uses the card in [TEMPLATE.md](TEMPLATE.md). Same headings, same order.
 
-55 stories across 15 epics (epic numbers 07 and 13 were removed with their features). Priority on every card is Must. This is the existing product behavior, written as the API contract.
+53 stories across 15 epics (epic numbers 07 and 13 were removed with their features). Priority on every card is Must. This is the existing product behavior, written as the API contract.
 
 ## Invariants
 
@@ -27,7 +27,8 @@ Every story uses the card in [TEMPLATE.md](TEMPLATE.md). Same headings, same ord
 - Daily price priority on one asset and one date is manual, then trade, then auto.
 - Expense creates may notify Telegram and/or app push (per-user switches). Alert failure does not roll back the ledger row.
 - The daily jobs run at 10:00 and 23:00 Asia/Tehran. Sends are idempotent through `notification_deliveries`.
-- The Telegram bot only links a chat, sends notifications and reminders, and handles the «پرداخت» button on a reminder.
+- The Telegram bot only links a chat and sends messages. No commands or buttons.
+- Removed from the app (1405/10), tables kept: budget envelopes, savings pots, dollar sell targets, liquidity and the calendar. Bot payments, the morning summary, the weekly report and the nightly expense reminder are removed too.
 - Removed features (1405/08): recurring transactions, expense plan, CSV import, bank SMS import, bot menus and quick add. No code or table is left for them.
 
 ## Epics
@@ -47,7 +48,7 @@ Every story uses the card in [TEMPLATE.md](TEMPLATE.md). Same headings, same ord
 | E-12 Allocation goals | 2 | [12-goals](epics/12-goals/epic.md) |
 | E-14 Portfolio and reports | 4 | [14-reports](epics/14-reports/epic.md) |
 | E-15 Notification channels (Telegram, app push) | 4 | [15-telegram](epics/15-telegram/epic.md) |
-| E-16 Scheduled jobs | 7 | [16-scheduled-jobs](epics/16-scheduled-jobs/epic.md) |
+| E-16 Scheduled jobs | 5 | [16-scheduled-jobs](epics/16-scheduled-jobs/epic.md) |
 | E-17 Budget envelopes | 2 | [17-budget](epics/17-budget/epic.md) |
 
 ## Suggested build order

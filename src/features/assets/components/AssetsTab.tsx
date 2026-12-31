@@ -29,13 +29,6 @@ import {
   type AssetPnl,
 } from '@/features/reports/utils/asset-pnl';
 import {
-  buildAssetSnapshots,
-  calculateAssetGoalProgress,
-  totalSnapshotValueToman,
-} from '@/features/goals/utils/goal-progress';
-import { GoalProgressDisplay } from '@/features/goals/components/GoalProgressDisplay';
-import { goalValueKindFromGoal } from '@/features/goals/utils/goal-progress-display';
-import {
   filterAssetsForList,
   groupAssetsByCategory,
   type AssetListViewMode,
@@ -78,25 +71,9 @@ export function AssetsTab() {
     });
   }, [visibleAssets]);
 
-  const snapshots = useMemo(
-    () => buildAssetSnapshots(assets, transactions, currencyMode, usdRate),
-    [assets, transactions, currencyMode, usdRate]
-  );
-  const totalValueToman = useMemo(() => totalSnapshotValueToman(snapshots), [snapshots]);
-
-  const assetGoalsByAsset = useMemo(() => {
-    const map = new Map<string, typeof goals>();
-    goals
-      .filter((goal) => goal.scope === 'asset')
-      .forEach((goal) => {
-        if (!goal.asset_id) return;
-        map.set(goal.asset_id, [...(map.get(goal.asset_id) ?? []), goal]);
-      });
-    return map;
-  }, [goals]);
-
   const openAsset = (id: string) => router.push(`/assets/${id}`);
-  const rowProps = { transactions, currencyMode, usdRate, snapshots, totalValueToman, onOpen: openAsset };
+
+  const rowProps = { transactions, currencyMode, usdRate, onOpen: openAsset };
 
   return (
     <div className="space-y-5 px-(--ds-gutter) pt-1 pb-6">
@@ -163,7 +140,6 @@ export function AssetsTab() {
                     asset={asset}
                     groupColor={group.color}
                     pnl={pnlByAssetId.get(asset.id)}
-                    assetGoals={assetGoalsByAsset.get(asset.id) ?? []}
                     {...rowProps}
                   />
                 ))}
@@ -178,7 +154,6 @@ export function AssetsTab() {
                 asset={asset}
                 groupColor={categories.find((c) => c.id === asset.category_id)?.color}
                 pnl={pnlByAssetId.get(asset.id)}
-                assetGoals={assetGoalsByAsset.get(asset.id) ?? []}
                 {...rowProps}
               />
             ))}
@@ -197,9 +172,6 @@ function AssetListRow({
   currencyMode,
   usdRate,
   pnl,
-  assetGoals,
-  snapshots,
-  totalValueToman,
   onOpen,
 }: {
   asset: Asset;
@@ -208,9 +180,6 @@ function AssetListRow({
   currencyMode: Parameters<typeof calculateAssetStats>[2];
   usdRate: number;
   pnl: AssetPnl | undefined;
-  assetGoals: Goal[];
-  snapshots: ReturnType<typeof buildAssetSnapshots>;
-  totalValueToman: number;
   onOpen: (id: string) => void;
 }) {
   const stats = calculateAssetStats(asset, transactions, currencyMode, usdRate);
@@ -236,16 +205,6 @@ function AssetListRow({
             {asset.include_in_profit_loss === false && <Badge tone="warning">خارج از سود و زیان</Badge>}
             {stats.totalAmount > 0 && stats.currentPriceSource === 'trade' && <Badge>قیمت آخرین معامله</Badge>}
           </span>
-          {assetGoals.slice(0, 2).map((goal) => (
-            <GoalProgressDisplay
-              key={goal.id}
-              label={goal.target_kind === 'quantity' ? 'هدف مقدار' : 'هدف درصد سبد'}
-              kind={goalValueKindFromGoal(goal.target_kind)}
-              unit={asset.unit}
-              variant="compact"
-              progress={calculateAssetGoalProgress(goal, snapshots, totalValueToman)}
-            />
-          ))}
         </span>
       }
       trailing={

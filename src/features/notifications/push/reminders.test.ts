@@ -22,7 +22,7 @@ describe('buildPushReminders', () => {
     expect(r[1]!.title).toBe('چک «دور» ۲ روز دیگر');
   });
 
-  it('uses each item\'s own days and the notification center switches', () => {
+  it('uses each item\'s own days', () => {
     const base = {
       daysUntil,
       checks: [{ id: 'c1', title: 'الف', due_date_string: '1405/08/17', wallet_id: 'w', amountLabel: '' }],
@@ -30,8 +30,6 @@ describe('buildPushReminders', () => {
       subscriptions: [],
     };
     expect(buildPushReminders(base).map((x) => x.key)).toEqual(['check:c1:1405/08/17:0', 'installment:i1:1405/08/18:1']);
-    const off = buildPushReminders({ ...base, prefs: { dueToday: { check: false, installment: true, subscription: true }, advance: false } });
-    expect(off).toEqual([]);
   });
 });
 

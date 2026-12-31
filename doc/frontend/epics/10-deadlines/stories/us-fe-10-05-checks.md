@@ -49,7 +49,6 @@ I can create and edit a pending check, mark bounced or cancelled, and settle onc
 
 - US-10-01
 - US-10-02
-- US-FE-03-03
 
 ## Test notes
 
